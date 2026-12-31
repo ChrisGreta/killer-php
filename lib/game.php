@@ -354,45 +354,13 @@ function game_kill(&$state, $args, $now)
         $state['players'][$ki]['points'] += 1;
     }
 
+    // Éliminer ne fait pas gagner la partie : le tueur récupère toujours la mission et la cible de sa victime.
+    // La partie ne se termine que lorsque le maître du jeu la clôture.
     $outcome = 'inherit';
     $bonus = false;
-    if ($inheritedTarget === $killerId) {
-        // La mission héritée concerne le tueur lui-même : il vient d'éliminer son propre assassin.
-        $state['players'][$ki]['targetId'] = null;
-        $state['players'][$ki]['mission'] = null;
-        $state['players'][$ki]['word'] = null;
-        if ($victimMode) {
-            // En mode victime, la victime peut encore démasquer son assassin : on attend sa proposition et la validation du MJ.
-            $outcome = 'assassin_pending';
-        } else {
-            $state['players'][$ki]['kills'][$lastKill]['bonus'] = true;
-            $bonus = true;
-            $state['players'][$ki]['points'] += 2;
-            $state['players'][$ki]['winner'] = true;
-            $state['phase'] = 'fini';
-            $state['finishedAt'] = $now;
-            $outcome = 'assassin';
-        }
-    } else {
-        $state['players'][$ki]['targetId'] = $inheritedTarget;
-        $state['players'][$ki]['mission'] = $inheritedMission;
-        $state['players'][$ki]['word'] = $inheritedWord;
-        $aliveCount = 0;
-        $lastAlive = null;
-        foreach ($state['players'] as $i => $p) {
-            if ($p['alive']) { $aliveCount++; $lastAlive = $i; }
-        }
-        if ($aliveCount <= 1) { // sécurité : ne devrait pas arriver hors cas ci-dessus
-            if ($lastAlive !== null) {
-                $state['players'][$lastAlive]['winner'] = true;
-                $state['players'][$lastAlive]['targetId'] = null;
-                $state['players'][$lastAlive]['mission'] = null;
-                $state['players'][$lastAlive]['word'] = null;
-            }
-            $state['phase'] = 'fini';
-            $state['finishedAt'] = $now;
-        }
-    }
+    $state['players'][$ki]['targetId'] = ($inheritedTarget === $killerId) ? null : $inheritedTarget;
+    $state['players'][$ki]['mission'] = $inheritedMission;
+    $state['players'][$ki]['word'] = $inheritedWord;
     $state['history'][] = array(
         'at' => $now, 'type' => 'kill', 'killerId' => $killerId, 'killerName' => $state['players'][$ki]['name'],
         'victimId' => $state['players'][$vi]['id'], 'victimName' => $victimName, 'outcome' => $outcome, 'bonus' => $bonus, 'word' => $wordSaid
@@ -482,23 +450,6 @@ function game_accuse_review(&$state, $args, $now)
         $state['players'][$vi]['points'] = 0;
         $state['players'][$vi]['winner'] = false;
         $state['history'][] = array('at' => $now, 'type' => 'accuse_wrong', 'victimId' => $v['id'], 'victimName' => $v['name'], 'suspectName' => $v['accuse']['suspectName']);
-        $alive = game_alive_indices($state);
-        if (count($alive) === 1) {
-            $li = $alive[0];
-            $state['players'][$li]['winner'] = true;
-            $state['players'][$li]['targetId'] = null;
-            $state['players'][$li]['mission'] = null;
-            $state['players'][$li]['word'] = null;
-            if ($killerId !== null && $state['players'][$li]['id'] === $killerId && !empty($state['players'][$li]['kills'])) {
-                $last = count($state['players'][$li]['kills']) - 1;
-                if ($state['players'][$li]['kills'][$last]['victimId'] === $v['id'] && empty($state['players'][$li]['kills'][$last]['bonus'])) {
-                    $state['players'][$li]['kills'][$last]['bonus'] = true;
-                    $state['players'][$li]['points'] += 2;
-                }
-            }
-            $state['phase'] = 'fini';
-            $state['finishedAt'] = $now;
-        }
         return array('outcome' => 'wrong', 'victimName' => $v['name'], 'suspectName' => $v['accuse']['suspectName'], 'correct' => false);
     }
     // Accusation juste : +2 points à la victime, l'assassin est éliminé (sans droit de riposte).
@@ -528,20 +479,6 @@ function game_accuse_review(&$state, $args, $now)
         }
     }
     $state['history'][] = array('at' => $now, 'type' => 'accuse_correct', 'victimId' => $v['id'], 'victimName' => $v['name'], 'killerId' => $killerId, 'killerName' => isset($state['players'][$ki]['name']) ? $state['players'][$ki]['name'] : '?', 'suspectName' => $v['accuse']['suspectName']);
-    $alive = game_alive_indices($state);
-    if (count($alive) === 0) {
-        $state['players'][$vi]['winner'] = true;
-        $state['phase'] = 'fini';
-        $state['finishedAt'] = $now;
-    } elseif (count($alive) === 1) {
-        $li = $alive[0];
-        $state['players'][$li]['winner'] = true;
-        $state['players'][$li]['targetId'] = null;
-        $state['players'][$li]['mission'] = null;
-        $state['players'][$li]['word'] = null;
-        $state['phase'] = 'fini';
-        $state['finishedAt'] = $now;
-    }
     return array('outcome' => 'correct', 'victimName' => $v['name'], 'suspectName' => $v['accuse']['suspectName'], 'correct' => true);
 }
 

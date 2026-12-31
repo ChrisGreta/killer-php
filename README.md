@@ -51,9 +51,8 @@ Sur l'écran du joueur, la **cible**, la **mission** et le **mot bonus** sont pr
 - Chaque joueur voit alors **sa cible** et **sa mission** (ex. « demande à ta cible de sauter à cloche-pied cinq fois de suite »).
 - **Mode action + mot** (option à la création de la partie) : chaque joueur reçoit aussi un **mot à faire dire** à sa cible. Le faire dire rapporte **+1 point bonus**, mais **seule l'action de la mission permet d'éliminer** : le mot ne tue jamais. Le mot s'hérite avec la cible.
 - Mission réussie → il revient sur la page depuis **le même téléphone** (sa session y est enregistrée dans un cookie HttpOnly) et **déclare l'élimination de sa cible actuelle** (le formulaire ne propose aucun autre joueur : on ne peut éliminer que sa cible ; la **kill-card** permet de révéler discrètement la mission depuis son smartphone, de cocher « Ma cible a dit le mot » pour le bonus, et de cocher « Ma cible a réalisé l'action … : elle meurt, et je récupère sa mission » avant de confirmer) ; le serveur vérifie que c'est bien sa cible actuelle, et que c'est bien lui grâce au cookie de session.
-- Il **hérite automatiquement de la mission et de la cible** de la victime.
-- S'il élimine **son propre assassin** (la mission héritée le concernait lui) : **+2 points bonus** et il remporte la partie.
-- **Classement final** : points (1 par élimination, +2 bonus assassin, +1 bonus mot), personnes tuées (★ pour le bonus assassin, ✦ pour le mot dit), et qui a éliminé qui.
+- Il **hérite automatiquement de la mission et de la cible** de la victime. **Éliminer ne fait pas gagner la partie** : le tueur récupère la mission de sa victime et le jeu continue ; c'est le **maître du jeu qui clôture la partie** (bouton « Terminer la partie »), le dernier survivant étant alors déclaré vainqueur.
+- **Classement final** : points (1 par élimination, +1 bonus mot), personnes tuées (✦ pour le mot dit), et qui a éliminé qui.
 - **Accueil joueurs** : la liste des inscrits, ceux encore en vie et les éliminés (avec leur tueur) est visible pendant toute la partie ; le classement complet n'apparaît qu'à la fin.
 
 ## 5. La base de données

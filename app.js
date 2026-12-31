@@ -240,13 +240,7 @@
       killFormOpen = false;
       killActionDone = false;
       selectedVictim = '';
-      if (r.outcome === 'assassin_pending') {
-        flash = { kind: 'good', text: '☠️ ' + r.victimName + ' est éliminé(e) ! Tu as éliminé ton propre assassin, mais en mode victime ' + r.victimName + ' peut encore te dénoncer : le maître du jeu doit valider sa proposition.' };
-      } else if (r.outcome === 'assassin') {
-        flash = { kind: 'good', text: '🏆 Tu as éliminé ton propre assassin, ' + r.victimName + ' ! +2 points bonus.' + (r.word ? ' +1 point bonus pour le mot dit.' : '') + ' Tu remportes la partie !' };
-      } else {
-        flash = { kind: 'good', text: '☠️ ' + r.victimName + ' est éliminé(e) ! Tu hérites de sa mission et de sa cible.' + (r.word ? ' +1 point bonus pour le mot dit.' : '') };
-      }
+      flash = { kind: 'good', text: '☠️ ' + r.victimName + ' est éliminé(e) ! Tu récupères sa mission et sa cible.' + (r.word ? ' +1 point bonus pour le mot dit.' : '') + ' La partie continue : éliminer ne fait pas gagner.' };
     }).catch(function (e) {
       flash = { kind: 'bad', text: e.message };
     }).then(function () { busy = false; render(true); });
@@ -525,10 +519,10 @@
     var html = flashHtml();
     if (view && view.winner) {
       html += '<div class="card win-card"><div class="trophy">🏆</div><h2 class="title">Tu remportes la partie !</h2>'
-        + '<p class="hint">Tu as éliminé ton propre assassin : +2 points bonus.</p></div>';
+        + '<p class="hint">Le maître du jeu a clôturé la partie : tu es le dernier joueur en vie.</p></div>';
     } else if (winners.length) {
       html += '<div class="card win-card"><div class="trophy">🏆</div><h2 class="title">' + esc(winners.map(function (w) { return w.name; }).join(', ')) + (winners.length > 1 ? ' remportent' : ' remporte') + ' la partie</h2>'
-        + '<p class="hint">Dernier survivant : il a éliminé son propre assassin et gagné les 2 points bonus.</p></div>';
+        + '<p class="hint">Le maître du jeu a clôturé la partie et désigné le dernier survivant.</p></div>';
     } else {
       html += '<div class="card win-card"><h2 class="title">Partie terminée</h2><p class="hint">Le classement final est ci-dessous.</p></div>';
     }
@@ -545,7 +539,7 @@
         + '<td class="num pts">' + r.points + '</td>'
         + '<td class="victims">' + (vics || '<span class="none">—</span>') + '</td></tr>';
     });
-    html += '</tbody></table><p class="legend">1 point par élimination · ★ +2 points bonus pour avoir éliminé son propre assassin.' + (pub.mode === 'mot' ? ' · ✦ +1 point bonus pour le mot fait dire (seule l\'action élimine).' : '') + (pub.victim ? ' · 🕵️ mode victime : accusation juste +2 points et assassin éliminé ; accusation ratée = la victime perd la partie.' : '') + '</p></div>';
+    html += '</tbody></table><p class="legend">1 point par élimination · éliminer ne fait pas gagner : on récupère la mission de sa victime, et le maître du jeu clôture la partie.' + (pub.mode === 'mot' ? ' · ✦ +1 point bonus pour le mot fait dire (seule l\'action élimine).' : '') + (pub.victim ? ' · 🕵️ mode victime : accusation juste +2 points et assassin éliminé ; accusation ratée = la victime perd la partie.' : '') + '</p></div>';
     return html;
   }
 
@@ -570,8 +564,8 @@
       + '<li>Inscris-toi avec ton prénom avant la fin du compte à rebours.</li>'
       + '<li>Au coup d\'envoi, découvre ta cible et la mission qu\'elle doit accomplir pour être éliminée.</li>'
       + '<li>Une fois la mission réussie, reviens sur cette page et déclare l\'élimination de ta cible. Tu ne peux éliminer que ta cible actuelle : aucun autre joueur ne peut être choisi.</li>'
-      + '<li>Tu récupères alors sa mission et sa cible.</li>'
-      + '<li>Si la mission héritée te concerne toi, tu as éliminé ton propre assassin : +2 points bonus et tu termines la partie. Attends que tous les autres joueurs aient terminé pour découvrir ton classement.</li>'
+      + '<li>Tu récupères alors la mission et la cible de ta victime.</li>'
+      + '<li>Éliminer ne te fait pas gagner la partie : tu récupères la mission de ta victime et la partie continue. C\'est le maître du jeu qui clôture la partie et fige le classement.</li>'
       + (pub && pub.mode === 'mot' ? '<li>Mode action + mot : ta cible doit aussi dire un mot. S\'il le dit, tu gagnes +1 point bonus ; le mot n\'est qu\'un bonus, il ne permet jamais d\'éliminer : seule la mission accomplie sur ta cible permet de l\'éliminer. En héritant d\'une cible, tu hérites aussi de son mot.</li>' : '')
       + (pub && pub.victim ? '<li>Mode victime : si tu es éliminé(e), tu peux désigner la personne que tu penses être ton assassin avec le bouton « J\'ai identifié mon assassin », et tu dois expliquer pourquoi (par exemple : il ou elle m\'a demandé de faire ce truc absurde). Le maître du jeu valide ta proposition ; il peut la refuser si la justification est trop vague et te demander de reformuler.</li><li>Mode victime — si tu as juste : tu gagnes +2 points et ton assassin est éliminé. Si tu te trompes de cible : ton arme se retourne contre toi et tu perds la partie.</li>' : '')
       + '</ol>'
