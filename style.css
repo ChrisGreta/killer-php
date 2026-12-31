@@ -150,7 +150,7 @@ select.input option{color:#111;background:#fff}
 .chip.me{background:rgba(225,29,72,.22);border-color:rgba(225,29,72,.55)}
 
 /* ---------- jeu : cible et mission ---------- */
-.target-card{
+.secret-card.target{
   text-align:center;
   background:linear-gradient(160deg,rgba(225,29,72,.24),rgba(255,255,255,.04));
   border-color:rgba(225,29,72,.42);
@@ -162,8 +162,8 @@ select.input option{color:#111;background:#fff}
   letter-spacing:.01em;overflow-wrap:anywhere;
   text-shadow:0 0 34px rgba(255,84,112,.55);
 }
-.target-card .hint{margin-top:0}
-.mission-card{border-color:rgba(251,191,36,.32);background:linear-gradient(160deg,rgba(251,191,36,.10),rgba(255,255,255,.035))}
+.secret-card.target .hint{margin-top:0}
+.secret-card.mission{border-color:rgba(251,191,36,.32);background:linear-gradient(160deg,rgba(251,191,36,.10),rgba(255,255,255,.035))}
 .mission-text{font-size:21px;font-weight:650;line-height:1.4;margin:10px 0 0}
 .kill-card{border-color:rgba(225,29,72,.5)}
 .me-stats{display:flex;gap:10px;margin-top:14px}
@@ -251,8 +251,8 @@ textarea.input{min-height:200px;resize:vertical;line-height:1.55;font-family:inh
 
 /* ---------- mode action + mot ---------- */
 .mode-tag{margin-top:12px;padding:9px 12px;border-radius:12px;background:rgba(124,92,255,.16);border:1px solid rgba(150,120,255,.4);color:#d9ccff;font-size:13px;font-weight:650;text-align:center;line-height:1.35}
-.word-card{border-color:rgba(150,120,255,.45);background:linear-gradient(160deg,rgba(124,92,255,.22),rgba(255,255,255,.035))}
-.word-card .label{color:#c9b8ff}
+.secret-card.word{border-color:rgba(150,120,255,.45);background:linear-gradient(160deg,rgba(124,92,255,.22),rgba(255,255,255,.035))}
+.secret-card.word .label{color:#c9b8ff}
 .word-text{margin:8px 0 4px;text-align:center;font-size:30px;font-weight:850;letter-spacing:.4px;color:#fff;text-shadow:0 0 22px rgba(150,120,255,.55)}
 .wordstar{color:#8fd3ff;font-weight:900}
 .check{display:flex;align-items:flex-start;gap:10px;margin:14px 0 6px;font-size:15px;font-weight:650;line-height:1.35;cursor:pointer}
@@ -293,3 +293,17 @@ textarea.input{min-height:200px;resize:vertical;line-height:1.55;font-family:inh
 .chip{white-space:nowrap}
 .rules .rule-tip{margin:10px 0 4px;font-size:14px;line-height:1.45;color:var(--text)}
 .rules .rule-note{margin:8px 0 2px;font-size:13px;line-height:1.45;font-style:italic}
+
+/* ---------- cartes à retourner (cible, mission, mot) ---------- */
+.secret-card{cursor:pointer;position:relative;user-select:none;-webkit-user-select:none;transition:transform .12s ease;-webkit-touch-callout:none}
+.secret-card:active{transform:scale(.985)}
+.secret-card:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.secret-card.revealed{animation:none}
+.secret-back{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:124px;margin-top:10px;padding:16px 12px;text-align:center;border-radius:16px;border:1.5px dashed rgba(255,255,255,.28);background:repeating-linear-gradient(45deg,rgba(255,255,255,.055) 0 10px,rgba(255,255,255,.02) 10px 20px)}
+.secret-ico{font-size:34px;line-height:1}
+.secret-title{font-size:18px;font-weight:800;letter-spacing:.02em}
+.secret-sub{font-size:13px;color:var(--muted)}
+.secret-front{margin-top:6px;animation:unveil .22s ease}
+@keyframes unveil{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.secret-hide{margin-top:8px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:center;font-weight:700}
+.target-name{text-align:center}

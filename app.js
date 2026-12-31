@@ -15,6 +15,8 @@
   var busy = false;
   var qrOpen = false;      // panneau de partage (QR code) ouvert
   var qrNote = '';         // retour affiché sous les boutons de partage
+  var flips = { target: false, mission: false, word: false }; // cartes à retourner (cible, mission, mot)
+  var flipKey = null;      // identité cible/mission/mot : un héritage remet les cartes face cachée
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -325,12 +327,19 @@
         + myStats() + '</div>' + rosterCard();
     }
     var html = flashHtml()
-      + '<div class="card target-card"><div class="label">Ta cible</div><div class="target-name">' + esc(view.targetName ? (rosterEmoji(view.targetName) + ' ' + view.targetName) : '—') + '</div>'
-      + '<p class="hint">Fais-lui accomplir ta mission pour l\'éliminer.</p></div>'
-      + '<div class="card mission-card"><div class="label">Ta mission</div><p class="mission-text">' + esc(view.mission || '') + '</p></div>';
+      + secretCard('target', 'Ta cible',
+          '<div class="target-name">' + esc(view.targetName ? (rosterEmoji(view.targetName) + ' ' + view.targetName) : '—') + '</div>',
+          'Ta cible', '🙈', 'Touche pour découvrir ta cible',
+          '<p class="hint">Fais-lui accomplir ta mission pour l\'éliminer.</p>')
+      + secretCard('mission', 'Ta mission',
+          '<p class="mission-text">' + esc(view.mission || '') + '</p>',
+          'Ta mission', '🤫', 'Touche pour découvrir ta mission', '')
+      ;
     if (view.word) {
-      html += '<div class="card word-card"><div class="label">Le mot à faire dire</div><div class="word-text">« ' + esc(view.word) + ' »</div>'
-        + '<p class="hint">Fais dire ce mot à ta cible : +1 point bonus s\'il est dit. Seule l\'action de la mission permet de l\'éliminer.</p></div>';
+      html += secretCard('word', 'Le mot à faire dire',
+          '<div class="word-text">« ' + esc(view.word) + ' »</div>',
+          'Le mot à faire dire', '🎯', 'Touche pour découvrir le mot',
+          '<p class="hint">Fais dire ce mot à ta cible : +1 point bonus s\'il est dit. Seule l\'action de la mission permet de l\'éliminer.</p>');
     }
     if (!killFormOpen) {
       html += '<button id="btn-open-kill" class="btn primary big">Mission accomplie ? Déclarer une élimination</button>';
@@ -380,6 +389,22 @@
     return html;
   }
 
+  // Carte à retourner : le contenu secret n'est présent dans la page que lorsque la carte est révélée.
+  function secretCard(kind, label, inner, coverTitle, coverIco, coverSub, hint) {
+    var open = !!flips[kind];
+    return '<div class="card secret-card ' + kind + (open ? ' revealed' : '') + '" id="flip-' + kind + '" data-flip="' + kind + '" role="button" tabindex="0" aria-expanded="' + (open ? 'true' : 'false') + '" aria-label="' + esc(label + (open ? ' : toucher pour masquer' : ' : toucher pour retourner la carte')) + '">'
+      + '<div class="label">' + esc(label) + '</div>'
+      + (open
+        ? '<div class="secret-front">' + inner + '</div><div class="secret-hide">👆 Touche pour masquer</div>'
+        : '<div class="secret-back"><div class="secret-ico">' + coverIco + '</div><div class="secret-title">' + esc(coverTitle) + '</div><div class="secret-sub">' + esc(coverSub) + '</div></div>')
+      + hint + '</div>';
+  }
+  function toggleFlip(kind) {
+    if (!Object.prototype.hasOwnProperty.call(flips, kind)) return;
+    flips[kind] = !flips[kind];
+    render(true);
+  }
+
   function footer() {
     return '<footer class="foot"><details class="rules"><summary>Comment jouer ?</summary><ol>'
       + '<li>Inscris-toi avec ton prénom avant la fin du compte à rebours.</li>'
@@ -401,7 +426,7 @@
     }
     var sig = JSON.stringify([
       pub.phase, pub.playersCount, pub.aliveCount, pub.deadline,
-      view ? [view.id, view.alive, view.points, view.targetName, view.mission, view.winner, view.killedByName, view.kills.length] : null,
+      view ? [view.id, view.alive, view.points, view.targetName, view.mission, view.word || '', view.winner, view.killedByName, view.kills.length] : null,
       flash ? flash.kind + '|' + flash.text : null,
       killFormOpen, online, qrOpen, qrNote
     ]);
@@ -415,6 +440,10 @@
       keep = { id: 'name-input', value: active.value, start: active.selectionStart, end: active.selectionEnd };
     }
 
+    if (view && view.alive) {
+      var fk = [view.id, view.targetName || '', view.mission || '', view.word || ''].join('|');
+      if (fk !== flipKey) { flipKey = fk; flips = { target: false, mission: false, word: false }; }
+    }
     var html = header();
     if (pub.phase === 'inscription') html += screenInscription();
     else if (pub.phase === 'jeu') html += screenJeu();
@@ -433,6 +462,12 @@
   }
 
   function bind() {
+    ['target', 'mission', 'word'].forEach(function (kind) {
+      var card = document.getElementById('flip-' + kind);
+      if (!card) return;
+      card.addEventListener('click', function () { toggleFlip(kind); });
+      card.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleFlip(kind); } });
+    });
     var btnQr = document.getElementById('btn-qr');
     if (btnQr) btnQr.addEventListener('click', function () { qrOpen = true; qrNote = ''; render(true); });
     var btnQrClose = document.getElementById('btn-qr-close');
@@ -469,5 +504,9 @@
   setInterval(sync, 2500);
   setInterval(updateCountdown, 250);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) sync(); });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && qrOpen) { qrOpen = false; qrNote = ''; render(true); } });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    if (qrOpen) { qrOpen = false; qrNote = ''; render(true); return; }
+    if (flips.target || flips.mission || flips.word) { flips = { target: false, mission: false, word: false }; render(true); }
+  });
 })();

@@ -43,6 +43,8 @@ Pendant les inscriptions, la carte « Début programmé » fixe l'heure de lance
 
 Chaque joueur reçoit à l'inscription un **emoji smiley** tiré au hasard (distinct des autres joueurs) ; avec son prénom, il sert de repère dans toutes les listes et dans le tableau de l'animateur. Les éliminés s'affichent avec ☠️.
 
+Sur l'écran du joueur, la **cible**, la **mission** et le **mot bonus** sont présentés en **cartes à retourner** : face cachée par défaut, un toucher retourne la carte pour lire l'information, un second la masque à nouveau. Les cartes se remettent automatiquement face cachée quand la cible ou la mission change (héritage ou nouvelle partie).
+
 ## 4. Ce que fait l'application
 
 - Inscription par simple prénom pendant un compte à rebours (10 min par défaut, réglable à la réinitialisation) ; à zéro la partie démarre seule dès 3 joueurs inscrits.
