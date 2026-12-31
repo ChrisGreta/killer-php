@@ -473,7 +473,7 @@
       } else {
         deadHtml += '<p class="dead-by">Éliminé(e) par <strong>' + esc(view.killedByName || 'un autre joueur') + '</strong>.</p>';
       }
-      deadHtml += '<p class="hint">La partie continue sans toi. Le classement final s\'affichera ici.</p>' + myStats() + '</div>' + rosterCard();
+      deadHtml += '<p class="hint">La partie continue sans toi. Voici le classement en cours :</p>' + myStats() + '</div>' + ((view.leaderboard && view.leaderboard.length) ? leaderboardCard('Classement en cours', view.leaderboard, true) : '') + rosterCard();
       return deadHtml;
     }
 
@@ -513,6 +513,26 @@
     return html;
   }
 
+  function leaderboardCard(title, board, live) {
+    var html = '<div class="card board-card"><div class="label">' + esc(title) + '</div>';
+    if (live) html += '<p class="hint">Classement provisoire : il évolue à chaque élimination jusqu\'à ce que le maître du jeu termine la partie.</p>';
+    html += '<table class="board"><thead><tr><th>#</th><th>Joueur</th><th class="num">Pts</th><th>Éliminé(e)s</th></tr></thead><tbody>';
+    (board || []).forEach(function (r) {
+      var me = view && r.id === view.id;
+      var vics = (r.killList || []).map(function (k) { return esc(k.name) + (k.bonus ? ' <span class="star">★</span>' : '') + (k.word ? ' <span class="wordstar">✦</span>' : ''); }).join(', ');
+      html += '<tr class="' + (me ? 'me ' : '') + (r.winner ? 'winner' : '') + '">'
+        + '<td class="rank">' + r.rank + '</td>'
+        + '<td class="who"><div class="who-name">' + (r.alive ? esc(r.emoji || '🙂') : '☠️') + ' ' + esc(r.name) + (r.winner ? ' 🏆' : '') + (me ? ' <span class="you-tag">toi</span>' : '') + '</div>'
+        + (!r.alive && r.killedByName ? '<div class="who-sub">éliminé(e) par ' + esc(r.killedByName) + '</div>' : '')
+        + (r.lost ? '<div class="who-sub lost-note">❌ accusation ratée · perd la partie</div>' : '')
+        + '</td>'
+        + '<td class="num pts">' + r.points + '</td>'
+        + '<td class="victims">' + (vics || '<span class="none">—</span>') + '</td></tr>';
+    });
+    html += '</tbody></table><p class="legend">1 point par élimination · éliminer ne fait pas gagner : on récupère la mission de sa victime, et le maître du jeu clôture la partie.' + (pub.mode === 'mot' ? ' · ✦ +1 point bonus pour le mot fait dire (seule l\'action élimine).' : '') + (pub.victim ? ' · 🕵️ mode victime : accusation juste +2 points et assassin éliminé ; accusation ratée = la victime perd la partie.' : '') + '</p></div>';
+    return html;
+  }
+
   function screenFini() {
     var board = pub.leaderboard || [];
     var winners = pub.roster.filter(function (p) { return p.winner; });
@@ -526,20 +546,7 @@
     } else {
       html += '<div class="card win-card"><h2 class="title">Partie terminée</h2><p class="hint">Le classement final est ci-dessous.</p></div>';
     }
-    html += '<div class="card board-card"><div class="label">Classement final</div><table class="board"><thead><tr><th>#</th><th>Joueur</th><th class="num">Pts</th><th>Éliminé(e)s</th></tr></thead><tbody>';
-    board.forEach(function (r) {
-      var me = view && r.id === view.id;
-      var vics = (r.killList || []).map(function (k) { return esc(k.name) + (k.bonus ? ' <span class="star">★</span>' : '') + (k.word ? ' <span class="wordstar">✦</span>' : ''); }).join(', ');
-      html += '<tr class="' + (me ? 'me ' : '') + (r.winner ? 'winner' : '') + '">'
-        + '<td class="rank">' + r.rank + '</td>'
-        + '<td class="who"><div class="who-name">' + (r.alive ? esc(r.emoji || '🙂') : '☠️') + ' ' + esc(r.name) + (r.winner ? ' 🏆' : '') + (me ? ' <span class="you-tag">toi</span>' : '') + '</div>'
-        + (!r.alive && r.killedByName ? '<div class="who-sub">éliminé(e) par ' + esc(r.killedByName) + '</div>' : '')
-        + (r.lost ? '<div class="who-sub lost-note">❌ accusation ratée · perd la partie</div>' : '')
-        + '</td>'
-        + '<td class="num pts">' + r.points + '</td>'
-        + '<td class="victims">' + (vics || '<span class="none">—</span>') + '</td></tr>';
-    });
-    html += '</tbody></table><p class="legend">1 point par élimination · éliminer ne fait pas gagner : on récupère la mission de sa victime, et le maître du jeu clôture la partie.' + (pub.mode === 'mot' ? ' · ✦ +1 point bonus pour le mot fait dire (seule l\'action élimine).' : '') + (pub.victim ? ' · 🕵️ mode victime : accusation juste +2 points et assassin éliminé ; accusation ratée = la victime perd la partie.' : '') + '</p></div>';
+    html += leaderboardCard('Classement final', board, false);
     return html;
   }
 

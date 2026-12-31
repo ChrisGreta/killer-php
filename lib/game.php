@@ -522,10 +522,27 @@ function game_view($state, $pi, $now)
         // Tant que l'accusation n'est pas tranchée, le nom du tueur reste caché à la victime.
         if ($victimMode && ($a['status'] === 'open' || $a['status'] === 'waiting')) $killedByName = null;
     }
+    // Joueur éliminé : il peut suivre le classement en cours pendant que la partie continue.
+    $liveBoard = null;
+    if (empty($p['alive']) && $state['phase'] === 'jeu') {
+        $liveBoard = game_leaderboard($state);
+        if ($victimMode && !empty($p['accuse']) && ($p['accuse']['status'] === 'open' || $p['accuse']['status'] === 'waiting')) {
+            // Mode victime : tant que l'accusation n'est pas tranchée, on masque qui a éliminé la victime.
+            $viewerName = $p['name'];
+            foreach ($liveBoard as $bi => $brow) {
+                $kl = array();
+                foreach ($brow['killList'] as $k) { if ($k['name'] !== $viewerName) $kl[] = $k; }
+                $liveBoard[$bi]['killList'] = $kl;
+                $vs = array();
+                foreach ($brow['victims'] as $vn) { if ($vn !== $viewerName) $vs[] = $vn; }
+                $liveBoard[$bi]['victims'] = $vs;
+            }
+        }
+    }
     return array(
         'id' => $p['id'], 'name' => $p['name'], 'emoji' => isset($p['emoji']) ? $p['emoji'] : '🙂', 'alive' => (bool)$p['alive'], 'points' => (int)$p['points'],
         'winner' => !empty($p['winner']), 'kills' => $kills, 'targetName' => $targetName, 'targetId' => $targetId, 'mission' => $mission, 'word' => $word,
-        'killedByName' => $killedByName, 'killedAt' => $p['killedAt'], 'lost' => !empty($p['lost']), 'accuse' => $accuseOut
+        'killedByName' => $killedByName, 'killedAt' => $p['killedAt'], 'lost' => !empty($p['lost']), 'accuse' => $accuseOut, 'leaderboard' => $liveBoard
     );
 }
 
