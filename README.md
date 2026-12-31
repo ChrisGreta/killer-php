@@ -1,5 +1,7 @@
 # 🔪 KILLER — version PHP 8 + base de données (hébergement o2switch)
 
+Version actuelle : **1.10** (affichée dans le pied de page joueur et animateur).
+
 Même jeu, mêmes écrans que la version Node.js, mais en **PHP 8** avec stockage en **base MySQL / MariaDB** (PDO). Aucune dépendance, aucun terminal nécessaire : tout se fait depuis cPanel, phpMyAdmin ou le Gestionnaire de fichiers.
 
 ## 1. Préparer la base de données (cPanel, 3 minutes)

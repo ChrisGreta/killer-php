@@ -304,6 +304,7 @@
       + '<div class="qr-url" id="qr-url">' + esc(appUrl() || 'Adresse de l\'application non détectée') + '</div></div>';
 
     html += '<p class="foot adm-note">Les données sont enregistrées dans le fichier JSON <code>data/store.json</code> du serveur. ' + (online ? '' : '⚠️ Connexion au serveur perdue, nouvelle tentative…') + '</p>';
+    html += '<p class="version">Killer version ' + esc(adm.version || '1.10') + '</p>';
     return html;
   }
 

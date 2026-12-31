@@ -359,3 +359,5 @@ textarea.input{min-height:200px;resize:vertical;line-height:1.55;font-family:inh
 .kill-mission summary{cursor:pointer;font-size:13px;font-weight:700;color:var(--text)}
 .kill-mission[open] summary{margin-bottom:8px}
 .kill-action-check{margin-top:10px;font-weight:650}
+
+.version{margin:10px 0 0;text-align:center;color:var(--muted);font-size:12px;opacity:.8;letter-spacing:.02em}

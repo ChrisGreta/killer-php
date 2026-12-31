@@ -2,6 +2,7 @@
 // KILLER — logique du jeu (portage PHP de lib/game.js). Base : tableau PHP sérialisé en JSON.
 // Compatible PHP 8.0+ (fonctionne aussi en 7.4).
 
+if (!defined('KILLER_VERSION')) define('KILLER_VERSION', '1.10');
 if (!defined('KILLER_MIN_PLAYERS')) define('KILLER_MIN_PLAYERS', 3);
 if (!defined('KILLER_MAX_UNDO')) define('KILLER_MAX_UNDO', 30);
 
@@ -604,7 +605,7 @@ function game_pub_state($state, $now)
         'startedAt' => $state['startedAt'], 'finishedAt' => $state['finishedAt'],
         'minPlayers' => KILLER_MIN_PLAYERS, 'playersCount' => count($state['players']), 'aliveCount' => $aliveCount,
         'registrationMinutes' => $state['settings']['registrationMinutes'], 'mode' => (isset($state['settings']['mode']) ? $state['settings']['mode'] : 'classique'),
-        'session' => game_session_mode($state), 'victim' => $victimMode, 'roster' => $roster
+        'session' => game_session_mode($state), 'victim' => $victimMode, 'version' => KILLER_VERSION, 'roster' => $roster
     );
     if ($state['phase'] === 'fini') $out['leaderboard'] = game_leaderboard($state);
     return $out;
@@ -632,6 +633,7 @@ function game_admin_state($state, $now)
         );
     }
     return array(
+        'version' => KILLER_VERSION,
         'phase' => $state['phase'], 'now' => $now, 'deadline' => $state['deadline'],
         'startedAt' => $state['startedAt'], 'finishedAt' => $state['finishedAt'], 'minPlayers' => KILLER_MIN_PLAYERS,
         'settings' => $state['settings'], 'pool' => array_values($state['pool']), 'words' => isset($state['words']) ? array_values($state['words']) : array(), 'canUndo' => count($state['undo']),

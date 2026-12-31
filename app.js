@@ -586,6 +586,7 @@
           + (view ? ' <button id="btn-forget" class="link-btn" type="button">Ce n\'est pas moi ? Changer de joueur</button>' : '') + '</p>'
         : '<p class="same-phone">📱 Garde le même téléphone et le même navigateur du début à la fin : ta session de joueur y est enregistrée, c\'est elle qui te permet de continuer la partie.</p>')
       + (notifStatus() === 'default' ? '<p class="notif-line"><button id="btn-notify" class="link-btn" type="button">🔔 Activer les notifications</button></p>' : '')
+      + '<p class="version">Killer version ' + esc(pub.version || '1.10') + '</p>'
       + '<a class="admin-link" href="admin.html">Espace animateur</a></footer>';
   }
 
@@ -595,7 +596,7 @@
       return;
     }
     var sig = JSON.stringify([
-      pub.phase, pub.playersCount, pub.aliveCount, pub.deadline, pub.session,
+      pub.phase, pub.playersCount, pub.aliveCount, pub.deadline, pub.session, pub.version,
       view ? [view.id, view.alive, view.points, view.targetName, view.mission, view.word || '', view.winner, view.killedByName, view.kills.length, view.lost, view.accuse ? [view.accuse.status, view.accuse.suspectName || '', view.accuse.reason || '', view.accuse.rejectedAt, view.accuse.rejectCount] : null] : null,
       pub.victim, accuseSuspect,
       flash ? flash.kind + '|' + flash.text : null,
