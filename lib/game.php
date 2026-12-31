@@ -393,7 +393,12 @@ function game_accuse_submit(&$state, $args, $now)
     if ($pi === null) throw new GameError('PLAYER_NOT_FOUND', "Joueur inconnu. Réidentifie-toi.");
     $p = $state['players'][$pi];
     if (!empty($p['alive'])) throw new GameError('ALIVE', "Tu es encore en vie : pas d'accusation.");
-    if (empty($p['accuse']) || $p['accuse']['status'] !== 'open') {
+    if (empty($p['accuse'])) {
+        // Rétrocompatibilité : un joueur éliminé avant l'ouverture de l'accusation peut l'ouvrir à sa première soumission.
+        $state['players'][$pi]['accuse'] = array('status' => 'open', 'suspectId' => null, 'suspectName' => null, 'reason' => null, 'submittedAt' => null, 'reviewedAt' => null, 'rejectedAt' => null, 'rejectCount' => 0);
+        $p = $state['players'][$pi];
+    }
+    if ($p['accuse']['status'] !== 'open') {
         throw new GameError('NO_ACCUSE', "Aucune accusation n'est attendue de ta part.");
     }
     $si = null;
@@ -518,12 +523,16 @@ function game_view($state, $pi, $now)
         );
         // Tant que l'accusation n'est pas tranchée, le nom du tueur reste caché à la victime.
         if ($a['status'] === 'open' || $a['status'] === 'waiting') $killedByName = null;
+    } elseif (empty($p['alive']) && $state['phase'] === 'jeu') {
+        // Rétrocompatibilité : tout joueur éliminé a droit à l'accusation, même s'il a été tué avant cette fonctionnalité.
+        $accuseOut = array('status' => 'open', 'suspectName' => null, 'reason' => null, 'submittedAt' => null, 'reviewedAt' => null, 'rejectedAt' => null, 'rejectCount' => 0);
+        $killedByName = null;
     }
     // Joueur éliminé : il peut suivre le classement en cours pendant que la partie continue.
     $liveBoard = null;
     if (empty($p['alive']) && $state['phase'] === 'jeu') {
         $liveBoard = game_leaderboard($state);
-        if (!empty($p['accuse']) && ($p['accuse']['status'] === 'open' || $p['accuse']['status'] === 'waiting')) {
+        if (empty($p['accuse']) || $p['accuse']['status'] === 'open' || $p['accuse']['status'] === 'waiting') {
             // Tant que l'accusation n'est pas tranchée, on masque qui a éliminé la victime.
             $viewerName = $p['name'];
             foreach ($liveBoard as $bi => $brow) {

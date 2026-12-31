@@ -448,8 +448,8 @@
     }
     if (!view.alive) {
       var deadHtml = flashHtml() + '<div class="card dead-card"><div class="skull">☠️</div><h2 class="title">Tu es éliminé(e)</h2>';
-      if (view.accuse) {
-        var ac = view.accuse;
+      if (view.accuse || (pub.phase === 'jeu' && !view.alive)) {
+        var ac = view.accuse || { status: 'open', suspectName: null, reason: null, rejectedAt: null, rejectCount: 0 };
         if (ac.status === 'open') {
           var prevSuspect = accuseSuspect;
           if (!prevSuspect && ac.suspectName) { var found = pub.roster.find(function (p) { return p.name === ac.suspectName; }); if (found) prevSuspect = found.id; }
