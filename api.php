@@ -1,9 +1,11 @@
 <?php
 // KILLER — API JSON (version PHP pour hébergement mutualisé type o2switch).
 // Une seule porte d'entrée : api.php, en POST JSON { "action": "...", ... }.
-// Les données tiennent dans data/store.json (verrou exclusif via flock, réécriture complète à chaque appel).
+// Les données tiennent dans une base MySQL / MariaDB (table killer_etat, une ligne JSON), via PDO.
+// Chaque requête ouvre une transaction, verrouille la ligne (SELECT ... FOR UPDATE), puis la réécrit.
 
 require __DIR__ . '/lib/game.php';
+require __DIR__ . '/lib/db.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -46,11 +48,6 @@ function killer_require_admin($msg)
     if (!hash_equals($real, $sent)) throw new GameError('BAD_CODE', "Code administrateur incorrect.", 403);
 }
 
-function killer_store_path()
-{
-    return __DIR__ . '/data/store.json';
-}
-
 function killer_state_ok($state)
 {
     return is_array($state) && isset($state['v']) && $state['v'] === 1
@@ -59,43 +56,57 @@ function killer_state_ok($state)
         && isset($state['pool']) && is_array($state['pool']);
 }
 
-// Ouvre le fichier de données en exclu, exécute $fn(&$state), réécrit l'état, libère le verrou.
+// Exécute $fn(&$state) dans une transaction MySQL : la ligne d'état est verrouillée
+// (SELECT ... FOR UPDATE), l'état est réécrit si tout s'est bien passé, annulé sinon.
 function killer_with_state($fn)
 {
-    $path = killer_store_path();
-    $dir = dirname($path);
-    if (!is_dir($dir)) @mkdir($dir, 0755, true);
-    $fh = @fopen($path, 'c+');
-    if (!$fh) killer_fail('SERVER', "Impossible d'ouvrir le fichier de données. Vérifie que le dossier data/ est inscriptible.", 500);
-    if (!flock($fh, LOCK_EX)) { fclose($fh); killer_fail('SERVER', "Verrou impossible sur le fichier de données.", 500); }
-    $raw = stream_get_contents($fh);
-    $state = ($raw !== false && $raw !== '') ? json_decode($raw, true) : null;
-    if (!killer_state_ok($state)) {
-        if (is_string($raw) && $raw !== '') @copy($path, $path . '.corrupt-' . time());
-        $state = game_default_state((int)round(microtime(true) * 1000));
+    $t = killer_table_etat();
+    $pdo = null;
+    try {
+        $pdo = killer_pdo();
+        killer_db_install(); // CREATE TABLE IF NOT EXISTS : crée la table au premier appel
+    } catch (KillerDbError $e) {
+        killer_fail($e->errCode, $e->getMessage(), 500);
+    } catch (Throwable $e) {
+        killer_db_detail($e->getMessage());
+        error_log('KILLER DB install: ' . $e->getMessage());
+        killer_fail('DB', "Base de données indisponible : vérifiez la rubrique db de config.php puis ouvrez install.php.", 500);
     }
-    // migration douce des parties créées avant le mode action + mot
-    if (!isset($state['settings']) || !is_array($state['settings'])) $state['settings'] = array('registrationMinutes' => 10, 'mode' => 'classique');
-    if (!isset($state['settings']['mode'])) $state['settings']['mode'] = 'classique';
-    if (!isset($state['words']) || !is_array($state['words']) || count($state['words']) === 0) $state['words'] = killer_default_words();
     $error = null;
     $result = null;
     try {
-        $result = $fn($state);
-    } catch (GameError $e) {
-        $error = $e;
+        $pdo->beginTransaction();
+        $st = $pdo->query("SELECT `etat` FROM `{$t}` WHERE `id` = 1 FOR UPDATE");
+        $row = $st->fetch();
+        $raw = (is_array($row) && isset($row['etat'])) ? $row['etat'] : null;
+        $state = (is_string($raw) && $raw !== '') ? json_decode($raw, true) : null;
+        if (!killer_state_ok($state)) $state = game_default_state((int)round(microtime(true) * 1000));
+        // migration douce des parties créées avant le mode action + mot
+        if (!isset($state['settings']) || !is_array($state['settings'])) $state['settings'] = array('registrationMinutes' => 10, 'mode' => 'classique');
+        if (!isset($state['settings']['mode'])) $state['settings']['mode'] = 'classique';
+        if (!isset($state['words']) || !is_array($state['words']) || count($state['words']) === 0) $state['words'] = killer_default_words();
+        try {
+            $result = $fn($state);
+        } catch (GameError $e) {
+            $error = $e;
+        } catch (Throwable $e) {
+            $error = $e;
+        }
+        if ($error !== null) {
+            $pdo->rollBack();
+        } else {
+            $json = json_encode($state, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            if (!is_string($json)) throw new RuntimeException('État non encodable en JSON.');
+            $q = $pdo->prepare("INSERT INTO `{$t}` (`id`, `etat`, `maj_at`) VALUES (1, :e, :m) ON DUPLICATE KEY UPDATE `etat` = VALUES(`etat`), `maj_at` = VALUES(`maj_at`)");
+            $q->execute(array(':e' => $json, ':m' => date('Y-m-d H:i:s')));
+            $pdo->commit();
+        }
     } catch (Throwable $e) {
-        $error = $e;
+        if ($pdo instanceof PDO && $pdo->inTransaction()) $pdo->rollBack();
+        killer_db_detail($e->getMessage());
+        error_log('KILLER DB: ' . $e->getMessage());
+        killer_fail('DB', "Erreur de la base de données. Réessayez dans un instant.", 500);
     }
-    $json = json_encode($state, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-    if (is_string($json)) {
-        rewind($fh);
-        ftruncate($fh, 0);
-        fwrite($fh, $json);
-        fflush($fh);
-    }
-    flock($fh, LOCK_UN);
-    fclose($fh);
     if ($error instanceof GameError) killer_fail($error->errCode, $error->getMessage(), $error->http);
     if ($error !== null) {
         error_log('KILLER: ' . $error->getMessage() . ' @ ' . $error->getFile() . ':' . $error->getLine());

@@ -1,27 +1,47 @@
-# 🔪 KILLER — version PHP (hébergement o2switch)
+# 🔪 KILLER — version PHP 8 + base de données (hébergement o2switch)
 
-Même jeu, mêmes écrans que la version Node.js, mais en **PHP 8** avec le même stockage : un simple fichier JSON (`data/store.json`). Aucune base MySQL, aucune dépendance, aucun terminal nécessaire : tout se fait depuis cPanel ou le Gestionnaire de fichiers.
+Même jeu, mêmes écrans que la version Node.js, mais en **PHP 8** avec stockage en **base MySQL / MariaDB** (PDO). Aucune dépendance, aucun terminal nécessaire : tout se fait depuis cPanel, phpMyAdmin ou le Gestionnaire de fichiers.
 
-## 1. Installation sur o2switch (5 minutes)
+## 1. Préparer la base de données (cPanel, 3 minutes)
+
+1. cPanel → **Bases de données MySQL** : créez une base, par exemple `killer` → son nom complet sera `dstj2742_killer`.
+2. Dans la même page, créez un **utilisateur** MySQL avec un mot de passe solide, puis **ajoutez-le à la base** avec tous les privilèges.
+3. Dans `config.php`, renseignez la rubrique `db` (`name`, `user`, `pass`) et **changez le code animateur**.
+
+```php
+'adminCode' => '836707',          // à remplacer
+'db' => array(
+    'host' => 'localhost',
+    'port' => 3306,
+    'name' => 'dstj2742_killer',   // nom complet de la base
+    'user' => 'dstj2742_killer',   // utilisateur MySQL
+    'pass' => '…',                 // mot de passe (jamais dans le dépôt public)
+    'prefix' => 'killer_',
+),
+```
+
+## 2. Installation sur o2switch (5 minutes)
 
 1. Décompressez l'archive sur votre ordinateur.
 2. Dans cPanel → **Gestionnaire de fichiers**, ouvrez `public_html` et créez un dossier, par exemple `killer`.
-3. Envoyez-y **tout le contenu** du dossier `killer-php` (y compris `lib/`, `data/`, `config.php`, `.htaccess`). Vous pouvez aussi envoyer un zip puis utiliser « Extraire ».
-4. Ouvrez `https://votre-domaine.tld/killer/` sur votre téléphone. C'est tout.
+3. Envoyez-y **tout le contenu** du dossier `killer-php` (y compris `lib/`, `config.php`, `install.php`, `schema.sql`). Vous pouvez aussi envoyer un zip puis utiliser « Extraire ».
+4. Ouvrez `https://votre-domaine.tld/killer/install.php` : la page vérifie PHP, PDO, l'extension `pdo_mysql`, la rubrique `db` et la connexion MySQL. Saisissez le **code animateur** : la table `killer_etat` est créée.
+5. **Supprimez `install.php`** de l'hébergement.
+6. Ouvrez `https://votre-domaine.tld/killer/` sur votre téléphone. C'est tout.
 
-> Variante propre : créez un sous-domaine (ex. `killer.votre-domaine.tld`) dont la racine pointe sur `public_html/killer`.
-> PHP 7.4 ou plus suffit (PHP 8.1+ recommandé, réglable dans cPanel → « Sélectionner la version de PHP »).
+> La table est aussi créée automatiquement (`CREATE TABLE IF NOT EXISTS`) au premier appel de `api.php` : `install.php` sert surtout à voir précisément ce qui bloque en cas de souci. Import manuel possible : `schema.sql` dans phpMyAdmin.
+> Variante propre : un sous-domaine (ex. `killer.votre-domaine.tld`) dont la racine pointe sur `public_html/killer`.
 
-## 2. Espace animateur
+## 3. Espace animateur
 
 - Adresse : `https://votre-domaine.tld/killer/admin.html`
-- **Code d'accès : `836707`** (enregistré dans `config.php`). Modifiez la ligne `'adminCode' => '836707'` pour choisir le vôtre.
+- **Code d'accès : `836707`** (dans `config.php`). Modifiez `'adminCode'` pour choisir le vôtre.
 
 L'espace animateur permet de lancer la partie, prolonger le compte à rebours, retirer un joueur, déclarer une élimination à la place d'un joueur, annuler la dernière élimination, terminer la partie, éditer la liste des missions et réinitialiser.
 
 Pendant les inscriptions, la carte « Début programmé » fixe l'heure de lancement (par exemple 20:00 ; une heure déjà passée est reportée au lendemain) : le compte à rebours court jusque-là et la partie démarre seule à l'heure dite. Un **QR code d'accès** (généré localement dans le navigateur, fichier `qrcode.js`, sans service externe) et le lien de l'écran joueurs sont affichés pour que les participants s'inscrivent en le scannant.
 
-## 3. Ce que fait l'application
+## 4. Ce que fait l'application
 
 - Inscription par simple prénom pendant un compte à rebours (10 min par défaut, réglable à la réinitialisation) ; à zéro la partie démarre seule dès 3 joueurs inscrits.
 - Chaque joueur voit alors **sa cible** et **sa mission** (ex. « demande à ta cible de sauter à cloche-pied cinq fois de suite »).
@@ -32,30 +52,35 @@ Pendant les inscriptions, la carte « Début programmé » fixe l'heure de lance
 - **Classement final** : points (1 par élimination, +2 bonus assassin, +1 bonus mot), personnes tuées (★ pour le bonus assassin, ✦ pour le mot dit), et qui a éliminé qui.
 - **Accueil joueurs** : la liste des inscrits, ceux encore en vie et les éliminés (avec leur tueur) est visible pendant toute la partie ; le classement complet n'apparaît qu'à la fin.
 
-## 4. Les données
+## 5. La base de données
 
-- Fichier unique : `data/store.json`, créé automatiquement au premier appel.
-- Le dossier `data/` est protégé par un `.htaccess` (`Require all denied`) : le JSON n'est pas lisible depuis le web. Gardez bien ce fichier lors de l'upload.
-- Le dossier `data/` doit être inscriptible (droits 755 en général, 777 si besoin via le Gestionnaire de fichiers → Permissions).
-- Sauvegarde : télécharger `data/store.json`. Repartir de zéro : « Nouvelle partie… » dans l'espace animateur.
-- Écriture concurrente : `flock()` exclusif sur le fichier à chaque requête (inscriptions simultanées sans perte).
+- Une seule table : `killer_etat` (préfixe réglable via `db.prefix`, `killer_` par défaut).
+  - `id` TINYINT UNSIGNED, clé primaire, toujours `1` (une seule partie à la fois) ;
+  - `etat` LONGTEXT : l'état complet de la partie en JSON (joueurs, cibles, missions, mots, historique, réglages) ;
+  - `maj_at` DATETIME : dernière écriture.
+- Moteur InnoDB, `utf8mb4`. Création automatique au premier appel ou via `install.php` / `schema.sql`.
+- **Écriture concurrente** : chaque requête ouvre une transaction, verrouille la ligne (`SELECT … FOR UPDATE`), exécute l'action puis réécrit l'état ; en cas d'erreur, tout est annulé (rollback). Les inscriptions simultanées ne se perdent pas.
+- **Sauvegarde** : phpMyAdmin → table `killer_etat` → Exporter. **Repartir de zéro** : « Nouvelle partie… » dans l'espace animateur.
+- Le mot de passe MySQL n'est **pas** dans le dépôt : `config.php` est livré avec `pass` vide, à remplir uniquement sur le serveur.
 
-## 5. Contenu de l'archive
+## 6. Contenu de l'archive
 
 ```
 killer-php/
 ├── index.html · app.js · style.css     écran joueur (identique à la version Node)
 ├── admin.html · admin.js · qrcode.js   espace animateur + générateur de QR code (local)
-├── api.php                             API JSON (toutes les actions)
+├── api.php                             API JSON (toutes les actions), transaction MySQL
+├── install.php                         installation / diagnostic de la base (à supprimer ensuite)
+├── schema.sql                          création de la table killer_etat (phpMyAdmin)
 ├── lib/game.php                        règles du jeu
-├── config.php                          code animateur
-├── data/.htaccess · data/index.html    dossier de données protégé (store.json créé à l'exécution)
+├── lib/db.php                          connexion PDO + schéma
+├── config.php                          code animateur + accès MySQL
 └── README.md
 ```
 
-## 6. Bon à savoir
+## 7. Bon à savoir
 
 - L'identification se fait par le **prénom seul** : jeu de confiance entre participants, pas système sécurisé. L'animateur peut annuler une élimination déclarée à tort.
 - Un joueur éliminé peut se reconnecter : il voit qui l'a éliminé, puis le classement final.
-- Si PHP affiche une erreur à l'ouverture, notez le message et la ligne : elle indique précisément quoi corriger.
+- Si la base répond « Connexion MySQL impossible », vérifiez `db.name`, `db.user`, `db.pass` et que l'utilisateur est bien ajouté à la base avec tous les privilèges ; `install.php` affiche le message MySQL exact.
 - La version Node.js (dossier `killer/`) reste disponible pour un poste portable ou un hébergement Node ; cette version PHP reprend exactement les mêmes règles et la même interface.

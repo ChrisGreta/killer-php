@@ -457,18 +457,6 @@ function game_set_deadline(&$state, $at, $now)
     return $atMs;
 }
 
-// Programme l'heure de début (fin du compte à rebours d'inscription) à une date précise.
-function game_set_deadline(&$state, $at, $now)
-{
-    if ($state['phase'] !== 'inscription') throw new GameError('NOT_OPEN', "Le début ne peut être programmé que pendant les inscriptions.");
-    if ($at === null || !is_numeric($at)) throw new GameError('BAD_TIME', "Heure de début invalide.");
-    $atMs = (int)round((float)$at);
-    if ($atMs <= $now) throw new GameError('TIME_PAST', "Choisis une heure à venir.");
-    if ($atMs > $now + 7 * 24 * 3600 * 1000) throw new GameError('TIME_FAR', "Le début doit être dans les 7 prochains jours.");
-    $state['deadline'] = $atMs;
-    $state['history'][] = array('at' => $now, 'type' => 'schedule', 'deadline' => $atMs);
-    return $atMs;
-}
 
 function game_extend(&$state, $minutes, $now)
 {
