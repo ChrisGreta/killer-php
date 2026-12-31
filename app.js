@@ -482,7 +482,7 @@
     var html = flashHtml()
       + secretCard('target', 'Ta cible',
           '<div class="target-name">' + esc(view.targetName ? (rosterEmoji(view.targetName) + ' ' + view.targetName) : '—') + '</div>',
-          'Ta cible', '🙈', 'Touche pour découvrir ta cible',
+          'Ta cible', '🎯', 'Touche pour découvrir ta cible',
           '<p class="hint">Fais-lui accomplir ta mission pour l\'éliminer.</p>')
       + secretCard('mission', 'Ta mission',
           '<p class="mission-text">' + esc(view.mission || '') + '</p>',
@@ -491,7 +491,7 @@
     if (view.word) {
       html += secretCard('word', 'Le mot à faire dire',
           '<div class="word-text">« ' + esc(view.word) + ' »</div>',
-          'Le mot à faire dire', '🎯', 'Touche pour découvrir le mot',
+          'Le mot à faire dire', '📢', 'Touche pour découvrir le mot',
           '<p class="hint">Fais dire ce mot à ta cible : +1 point bonus s\'il est dit. Seule l\'action de la mission permet de l\'éliminer.</p>');
     }
     if (!killFormOpen) {
