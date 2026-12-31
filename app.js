@@ -446,7 +446,7 @@
     }
     if (!view.alive) {
       var deadHtml = flashHtml() + '<div class="card dead-card"><div class="skull">☠️</div><h2 class="title">Tu es éliminé(e)</h2>';
-      if (pub.victim && view.accuse) {
+      if (view.accuse) {
         var ac = view.accuse;
         if (ac.status === 'open') {
           var prevSuspect = accuseSuspect;

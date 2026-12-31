@@ -226,15 +226,13 @@
       var curMin = (adm.settings && adm.settings.registrationMinutes) || 10;
       var curMode = (adm.settings && adm.settings.mode) === 'mot' ? 'mot' : 'classique';
       var curSession = (adm.settings && adm.settings.session) === 'libre' ? 'libre' : 'cookie';
-      var curVictim = !!(adm.settings && adm.settings.victim);
       html += '<div class="card reset-card"><div class="label">Nouvelle partie</div>'
         + '<p class="adm-note">Choisis la durée des inscriptions, le mode et la session des joueurs. Tous les joueurs, missions, points et l\'historique seront effacés.</p>'
         + '<div class="reset-grid">'
         + '<label class="reset-field"><span>Durée des inscriptions (minutes)</span><input id="reset-minutes" class="input" type="number" min="1" max="240" step="1" inputmode="numeric" value="' + esc(curMin) + '"></label>'
         + '<label class="reset-field"><span>Mode</span><select id="reset-mode" class="input select"><option value="classique"' + (curMode === 'classique' ? ' selected' : '') + '>Classique (missions seules)</option><option value="mot"' + (curMode === 'mot' ? ' selected' : '') + '>Action + mot</option></select></label>'
         + '<label class="reset-field"><span>Session des joueurs</span><select id="reset-session" class="input select"><option value="cookie"' + (curSession === 'cookie' ? ' selected' : '') + '>Cookie (même téléphone obligatoire)</option><option value="libre"' + (curSession === 'libre' ? ' selected' : '') + '>Sans cookie (reprise par prénom)</option></select></label>'
-        + '<label class="reset-field reset-check"><span><input id="reset-victim" type="checkbox"' + (curVictim ? ' checked' : '') + '> Mode victime</span></label>'
-        + '</div><p class="adm-note">Mode victime : un joueur éliminé peut désigner son assassin et expliquer pourquoi (« il m\'a demandé de faire ce truc absurde… »). L\'animateur valide ou refuse la justification si elle est trop vague. Bonne accusation : +2 points et l\'assassin est éliminé. Mauvaise accusation : l\'arme se retourne contre la victime, elle perd la partie.</p>'
+        + '</div><p class="adm-note">Accusation : tout joueur éliminé peut désigner son assassin dans la liste des autres joueurs et joindre une explication (« il m\'a demandé de faire ce truc absurde… »). L\'animateur valide ou refuse la justification si elle est trop vague. Bonne accusation : +2 points et l\'assassin est éliminé. Mauvaise accusation : l\'arme se retourne contre la victime, elle perd la partie.</p>'
         + '<div class="row"><button class="btn primary sm" data-act="reset-confirm">Confirmer la nouvelle partie</button>'
         + '<button class="btn ghost sm" data-act="reset-cancel">Annuler</button></div></div>';
     }

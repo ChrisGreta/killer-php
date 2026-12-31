@@ -338,10 +338,8 @@ function game_kill(&$state, $args, $now)
     $state['players'][$vi]['alive'] = false;
     $state['players'][$vi]['killedById'] = $killerId;
     $state['players'][$vi]['killedAt'] = $now;
-    if ($victimMode) {
-        // Mode victime : la victime peut désigner son assassin et expliquer pourquoi.
-        $state['players'][$vi]['accuse'] = array('status' => 'open', 'suspectId' => null, 'suspectName' => null, 'reason' => null, 'submittedAt' => null, 'reviewedAt' => null, 'rejectedAt' => null, 'rejectCount' => 0);
-    }
+    // Tout joueur éliminé peut désigner son assassin avec une explication ; le MJ valide ou refuse.
+    $state['players'][$vi]['accuse'] = array('status' => 'open', 'suspectId' => null, 'suspectName' => null, 'reason' => null, 'submittedAt' => null, 'reviewedAt' => null, 'rejectedAt' => null, 'rejectCount' => 0);
 
     $state['players'][$ki]['kills'][] = array('victimId' => $state['players'][$vi]['id'], 'at' => $now, 'bonus' => false, 'word' => false);
     $lastKill = count($state['players'][$ki]['kills']) - 1;
@@ -389,7 +387,6 @@ function game_alive_indices($state)
 // Mode victime : la victime propose un assassin et sa justification. Le MJ doit valider.
 function game_accuse_submit(&$state, $args, $now)
 {
-    if (empty($state['settings']['victim'])) throw new GameError('NO_VICTIM_MODE', "Le mode victime n'est pas activé pour cette partie.");
     if ($state['phase'] !== 'jeu') throw new GameError('NOT_RUNNING', "La partie n'est pas en cours.");
     $pi = game_player_index($state, isset($args['playerId']) ? $args['playerId'] : null);
     if ($pi === null) throw new GameError('PLAYER_NOT_FOUND', "Joueur inconnu. Réidentifie-toi.");
@@ -424,7 +421,6 @@ function game_accuse_submit(&$state, $args, $now)
 // decision = 'validate' (confirme) ou 'reject' (justification trop vague, la victime peut reformuler).
 function game_accuse_review(&$state, $args, $now)
 {
-    if (empty($state['settings']['victim'])) throw new GameError('NO_VICTIM_MODE', "Le mode victime n'est pas activé pour cette partie.");
     if ($state['phase'] !== 'jeu') throw new GameError('NOT_RUNNING', "La partie n'est pas en cours.");
     $vi = game_player_index($state, isset($args['victimId']) ? $args['victimId'] : null);
     if ($vi === null) throw new GameError('PLAYER_NOT_FOUND', "Victime inconnue.");
@@ -520,14 +516,14 @@ function game_view($state, $pi, $now)
             'rejectCount' => isset($a['rejectCount']) ? (int)$a['rejectCount'] : 0
         );
         // Tant que l'accusation n'est pas tranchée, le nom du tueur reste caché à la victime.
-        if ($victimMode && ($a['status'] === 'open' || $a['status'] === 'waiting')) $killedByName = null;
+        if ($a['status'] === 'open' || $a['status'] === 'waiting') $killedByName = null;
     }
     // Joueur éliminé : il peut suivre le classement en cours pendant que la partie continue.
     $liveBoard = null;
     if (empty($p['alive']) && $state['phase'] === 'jeu') {
         $liveBoard = game_leaderboard($state);
-        if ($victimMode && !empty($p['accuse']) && ($p['accuse']['status'] === 'open' || $p['accuse']['status'] === 'waiting')) {
-            // Mode victime : tant que l'accusation n'est pas tranchée, on masque qui a éliminé la victime.
+        if (!empty($p['accuse']) && ($p['accuse']['status'] === 'open' || $p['accuse']['status'] === 'waiting')) {
+            // Tant que l'accusation n'est pas tranchée, on masque qui a éliminé la victime.
             $viewerName = $p['name'];
             foreach ($liveBoard as $bi => $brow) {
                 $kl = array();
@@ -599,8 +595,8 @@ function game_pub_state($state, $now)
     foreach ($state['players'] as $p) {
         if ($p['alive']) $aliveCount++;
         $kb = (!empty($p['killedById']) && isset($byId[$p['killedById']])) ? $byId[$p['killedById']]['name'] : null;
-        // Mode victime : le nom de l'assassin reste caché pendant la partie (le MJ le voit dans son espace).
-        if ($victimMode && $state['phase'] !== 'fini') $kb = null;
+        // Le nom du tueur reste caché pendant la partie, pour que chaque victime puisse le démasquer (le MJ le voit dans son espace).
+        if ($state['phase'] !== 'fini') $kb = null;
         $roster[] = array('id' => $p['id'], 'name' => $p['name'], 'emoji' => isset($p['emoji']) ? $p['emoji'] : '🙂', 'alive' => (bool)$p['alive'], 'winner' => !empty($p['winner']), 'killedByName' => $kb);
     }
     $out = array(
