@@ -588,13 +588,13 @@
           + (view ? ' <button id="btn-forget" class="link-btn" type="button">Ce n\'est pas moi ? Changer de joueur</button>' : '') + '</p>'
         : '<p class="same-phone">📱 Garde le même téléphone et le même navigateur du début à la fin : ta session de joueur y est enregistrée, c\'est elle qui te permet de continuer la partie.</p>')
       + (notifStatus() === 'default' ? '<p class="notif-line"><button id="btn-notify" class="link-btn" type="button">🔔 Activer les notifications</button></p>' : '')
-      + '<p class="version">Killer version ' + esc(pub.version || '1.13') + '</p>'
+      + '<p class="version">Killer version ' + esc(pub.version || '1.14') + '</p>'
       + '<a class="admin-link" href="admin.html">Espace animateur</a></footer>';
   }
 
   function render(force) {
     if (!pub) {
-      if (!online) app.innerHTML = '<div class="boot">Connexion au serveur impossible…<br>Vérifie que tu es bien sur le même Wi-Fi que l\'animateur.</div>';
+      if (!online) app.innerHTML = '<div class="boot">Connexion au serveur impossible…<br>Nouvelle tentative automatique.</div>';
       return;
     }
     var sig = JSON.stringify([
@@ -693,7 +693,7 @@
   // ---------- démarrage ----------
   if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js').then(function (r) { swReg = r; }).catch(function () {}); }
   sync();
-  setInterval(sync, 2500);
+  setInterval(function () { if (typeof document !== 'undefined' && document.hidden) return; sync(); }, 2500);
   setInterval(updateCountdown, 250);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) sync(); });
   document.addEventListener('keydown', function (e) {

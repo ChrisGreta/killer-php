@@ -9,6 +9,8 @@
   var offset = 0;
   var error = '';
   var online = true;
+  var connDown = false;   // serveur injoignable : message explicite au lieu d'un « Chargement… » sans fin
+  var pollTick = 0;
   var lastKey = null;
   var poolDirty = false;
   var wordsDirty = false;
@@ -143,11 +145,12 @@
       adm = data.admin;
       checkAdminNotif(oldAdm, adm);
       online = true;
+      connDown = false;
     }).catch(function (e) {
       if (e.code === 'BAD_CODE') {
         try { sessionStorage.removeItem(SS_CODE); } catch (x) {}
         code = ''; adm = null; error = 'Code administrateur incorrect.';
-      } else { online = false; }
+      } else { online = false; connDown = true; }
     }).then(function () { render(); });
   }
 
@@ -315,7 +318,7 @@
       + '<div class="qr-url" id="qr-url">' + esc(appUrl() || 'Adresse de l\'application non détectée') + '</div></div>';
 
     html += '<p class="foot adm-note">Les données sont enregistrées dans le fichier JSON <code>data/store.json</code> du serveur. ' + (online ? '' : '⚠️ Connexion au serveur perdue, nouvelle tentative…') + '</p>';
-    html += '<p class="version">Killer version ' + esc(adm.version || '1.13') + '</p>';
+    html += '<p class="version">Killer version ' + esc(adm.version || '1.14') + '</p>';
     return html;
   }
 
@@ -477,7 +480,7 @@
   }
 
   function render(force) {
-    if (!adm && code && !error) { app.innerHTML = '<div class="boot">Chargement…</div>'; return; }
+    if (!adm && code && !error) { app.innerHTML = connDown ? '<div class="boot">Serveur injoignable…<br>Nouvelle tentative automatique.</div>' : '<div class="boot">Chargement…</div>'; return; }
     var sig = sigOf();
     if (!force && sig === lastKey) { updateAdmCountdown(); return; }
     lastKey = sig;
@@ -504,6 +507,6 @@
 
   if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js').then(function (r) { swReg = r; }).catch(function () {}); }
   if (code) sync(); else render(true);
-  setInterval(function () { sync(); }, 2500);
+  setInterval(function () { pollTick++; if (typeof document !== 'undefined' && document.hidden && (pollTick % 4) !== 0) return; sync(); }, 2500);
   setInterval(updateAdmCountdown, 250);
 })();
