@@ -15,6 +15,7 @@
   var busy = false;
   var knocked = false;
   var codeDraft = '';
+  var resetOpen = false;   // panneau « Nouvelle partie » (sans boîtes de dialogue)
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -153,6 +154,30 @@
     if (adm.phase === 'inscription') html += '<p class="hint">Le lancement est automatique quand le compte à rebours atteint zéro, à condition d\'avoir au moins ' + adm.minPlayers + ' joueurs.</p>';
     html += '</div>';
 
+    var deviceAlerts = (adm.history || []).filter(function (h) { return h && h.type === 'alerte_appareil'; });
+    if (deviceAlerts.length) {
+      html += '<div class="card alert-card"><div class="label">⚠️ Alertes appareil · ' + deviceAlerts.length + '</div>';
+      deviceAlerts.slice(-6).reverse().forEach(function (h) {
+        var hh = new Date(h.at); var t = ('0' + hh.getHours()).slice(-2) + ':' + ('0' + hh.getMinutes()).slice(-2);
+        html += '<p class="adm-note alert-line"><strong>' + esc(h.name) + '</strong> · ' + esc(h.what || 'tentative') + ' · attendu : ' + esc(h.expected || '?') + ' · vu : ' + esc(h.seen || '?') + ' · ' + t + '</p>';
+      });
+      html += '</div>';
+    }
+
+    if (resetOpen) {
+      var curMin = (adm.settings && adm.settings.registrationMinutes) || 10;
+      var curMode = (adm.settings && adm.settings.mode) === 'mot' ? 'mot' : 'classique';
+      var curSession = (adm.settings && adm.settings.session) === 'libre' ? 'libre' : 'cookie';
+      html += '<div class="card reset-card"><div class="label">Nouvelle partie</div>'
+        + '<p class="adm-note">Choisis la durée des inscriptions, le mode et la session des joueurs. Tous les joueurs, missions, points et l\'historique seront effacés.</p>'
+        + '<div class="reset-grid">'
+        + '<label class="reset-field"><span>Durée des inscriptions (minutes)</span><input id="reset-minutes" class="input" type="number" min="1" max="240" step="1" inputmode="numeric" value="' + esc(curMin) + '"></label>'
+        + '<label class="reset-field"><span>Mode</span><select id="reset-mode" class="input select"><option value="classique"' + (curMode === 'classique' ? ' selected' : '') + '>Classique (missions seules)</option><option value="mot"' + (curMode === 'mot' ? ' selected' : '') + '>Action + mot</option></select></label>'
+        + '<label class="reset-field"><span>Session des joueurs</span><select id="reset-session" class="input select"><option value="cookie"' + (curSession === 'cookie' ? ' selected' : '') + '>Cookie (même téléphone obligatoire)</option><option value="libre"' + (curSession === 'libre' ? ' selected' : '') + '>Sans cookie (reprise par prénom)</option></select></label>'
+        + '</div><div class="row"><button class="btn primary sm" data-act="reset-confirm">Confirmer la nouvelle partie</button>'
+        + '<button class="btn ghost sm" data-act="reset-cancel">Annuler</button></div></div>';
+    }
+
     if (adm.phase === 'inscription') {
       html += '<div class="card schedule-card"><div class="label">Début programmé</div>'
         + '<p class="adm-note">Fixe l\'heure de lancement, par exemple 20:00. Les inscriptions restent ouvertes jusque-là ; à l\'heure dite, la partie démarre automatiquement dès ' + adm.minPlayers + ' joueurs inscrits. Une heure déjà passée est reportée au lendemain.</p>'
@@ -166,7 +191,7 @@
     } else {
       html += '<div class="table-scroll"><table class="adm-table"><thead><tr><th>Joueur</th><th>État</th>'
         + (adm.phase === 'inscription' ? '' : '<th>Cible</th><th>Mission</th>' + (modeMot ? '<th>Mot à faire dire</th>' : ''))
-        + '<th class="num">Pts</th><th>Éliminés</th><th></th></tr></thead><tbody>';
+        + '<th>Appareil</th><th class="num">Pts</th><th>Éliminés</th><th></th></tr></thead><tbody>';
       adm.players.forEach(function (p) {
         html += '<tr><td><strong>' + (p.alive ? esc(p.emoji || '🙂') : '☠️') + ' ' + esc(p.name) + '</strong>' + (p.winner ? ' 🏆' : '') + '</td>'
           + '<td>' + (p.alive ? '<span class="alive">en vie</span>' : '<span class="dead">éliminé(e)' + (p.killedByName ? ' par ' + esc(p.killedByName) : '') + '</span>') + '</td>';
@@ -175,7 +200,8 @@
             + '<td class="mission-cell">' + (p.alive ? esc(p.mission || '—') : '—') + '</td>'
             + (modeMot ? '<td class="word-cell">' + (p.alive ? esc(p.word || '—') : '—') + '</td>' : '');
         }
-        html += '<td class="num">' + p.points + '</td>'
+        html += '<td class="client-cell">' + esc(p.client || '—') + '</td>'
+          + '<td class="num">' + p.points + '</td>'
           + '<td>' + (p.kills.length ? p.kills.map(function (k) { return esc(k.victimName) + (k.bonus ? ' ★' : '') + (k.word ? ' ✦' : ''); }).join(', ') : '—') + '</td>'
           + '<td>' + (adm.phase === 'inscription' ? '<button class="btn ghost sm" data-act="remove" data-id="' + p.id + '">Retirer</button>' : '') + '</td></tr>';
       });
@@ -250,15 +276,22 @@
   }
 
   function askReset() {
-    var def = (adm.settings && adm.settings.registrationMinutes) || 10;
-    var v = prompt('Durée des inscriptions en minutes avant le coup d\'envoi :', String(def));
-    if (v === null) return;
-    var minutes = Number(String(v).replace(',', '.'));
+    resetOpen = true;
+    error = '';
+    render(true);
+  }
+
+  function confirmReset() {
+    var mv = document.getElementById('reset-minutes');
+    var mmv = document.getElementById('reset-mode');
+    var msv = document.getElementById('reset-session');
+    var minutes = Number(String(mv ? mv.value : '').replace(',', '.'));
     if (!isFinite(minutes) || minutes < 1 || minutes > 240) { error = 'Durée invalide : indique un nombre de minutes entre 1 et 240.'; render(true); return; }
-    var wantMot = confirm('Mode action + mot ?\n\nOK : chaque joueur reçoit aussi un mot à faire dire (bonus +1 point). Seule l\'action de la mission permet d\'éliminer.\nAnnuler : mode classique (missions seules).');
-    var parCookie = confirm('Session des joueurs ?\n\nOK : session par cookie — le joueur reste sur le même téléphone et le même navigateur pour continuer.\nAnnuler : mode sans cookie — le joueur retrouve sa partie en saisissant son prénom (plus simple, mais moins anti-triche).');
-    if (adm.players.length && !confirm('Réinitialiser la partie ? Tous les joueurs, missions, points et l\'historique seront effacés.')) return;
-    run(call('admin_reset', { minutes: minutes, mode: wantMot ? 'mot' : 'classique', session: parCookie ? 'cookie' : 'libre' }));
+    var mode = mmv && mmv.value === 'mot' ? 'mot' : 'classique';
+    var session = msv && msv.value === 'libre' ? 'libre' : 'cookie';
+    resetOpen = false;
+    error = '';
+    run(call('admin_reset', { minutes: minutes, mode: mode, session: session }));
   }
 
   function onClick(ev) {
@@ -280,6 +313,10 @@
       run(call('admin_end', {}));
     } else if (act === 'reset') {
       askReset();
+    } else if (act === 'reset-confirm') {
+      confirmReset();
+    } else if (act === 'reset-cancel') {
+      resetOpen = false; error = ''; render(true);
     } else if (act === 'schedule') {
       var ti = document.getElementById('start-time');
       var tv = ti ? String(ti.value || '') : '';
@@ -289,7 +326,6 @@
       when.setHours(Number(tm[1]), Number(tm[2]), 0, 0);
       if (when.getTime() <= serverNow()) when.setDate(when.getDate() + 1);
       error = '';
-      if (!confirm('Programmer le début de la partie ' + fmtDayTime(when.getTime()) + ' ?\n\nLes inscriptions restent ouvertes jusque-là.') ) return;
       run(call('admin_deadline', { at: when.getTime() }));
     } else if (act === 'remove') {
       var id = t.getAttribute('data-id');
@@ -322,7 +358,7 @@
     if (!adm) return 'login|' + error;
     var copy = {};
     Object.keys(adm).forEach(function (k) { if (k !== 'now') copy[k] = adm[k]; });
-    return JSON.stringify(copy) + '|' + error + '|' + online;
+    return JSON.stringify(copy) + '|' + error + '|' + online + '|' + resetOpen;
   }
 
   function render(force) {

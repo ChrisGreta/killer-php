@@ -86,6 +86,12 @@ function killer_clear_session_cookie()
     ));
 }
 
+// Message renvoyé quand l'appareil (téléphone + navigateur) n'est pas celui de l'inscription.
+function killer_client_refusal($mm)
+{
+    return "Appareil différent de celui de l'inscription (" . $mm['expected'] . "). Reprends la partie depuis le même téléphone et le même navigateur, ou demande à l'animateur. Appareil vu maintenant : " . $mm['seen'] . ".";
+}
+
 function killer_state_ok($state)
 {
     return is_array($state) && isset($state['v']) && $state['v'] === 1
@@ -168,22 +174,29 @@ switch ($action) {
             game_tick($state, $now);
             $view = null;
             $gone = false;
+            $alert = null;
             if (game_session_mode($state) === 'libre') {
                 // Mode sans cookie : le joueur s'identifie par l'identifiant gardé sur son appareil.
                 $ref = isset($msg['playerId']) && is_string($msg['playerId']) ? $msg['playerId'] : '';
                 if ($ref !== '') {
                     $pi = game_player_index($state, $ref);
-                    if ($pi !== null) $view = game_view($state, $pi, $now); else $gone = true;
+                    if ($pi !== null) {
+                        $mm = game_client_check($state, $pi, $now, 'sync sans cookie');
+                        if ($mm === null) $view = game_view($state, $pi, $now); else $alert = killer_client_refusal($mm);
+                    } else $gone = true;
                 }
             } else {
                 // Le cookie de session seul identifie le joueur (jamais un playerId envoyé par le client).
                 $tok = killer_session_token();
                 if ($tok !== '') {
                     $pi = game_player_index_by_token($state, $tok);
-                    if ($pi !== null) $view = game_view($state, $pi, $now); else { $gone = true; killer_clear_session_cookie(); }
+                    if ($pi !== null) {
+                        $mm = game_client_check($state, $pi, $now, 'sync cookie');
+                        if ($mm === null) $view = game_view($state, $pi, $now); else $alert = killer_client_refusal($mm);
+                    } else { $gone = true; killer_clear_session_cookie(); }
                 }
             }
-            return array('ok' => true, 'pub' => game_pub_state($state, $now), 'view' => $view, 'gone' => $gone);
+            return array('ok' => true, 'pub' => game_pub_state($state, $now), 'view' => $view, 'gone' => $gone, 'alert' => $alert);
         });
         killer_send(200, $out);
         break;
@@ -209,16 +222,35 @@ switch ($action) {
                 if ($ref === '') throw new GameError('NAME_EMPTY', "Entre ton prénom.", 400);
                 $pi = game_player_index($state, $ref);
                 if ($pi === null) throw new GameError('PLAYER_NOT_FOUND', "Aucun joueur inscrit avec ce prénom.", 404);
+                $mm = game_client_check($state, $pi, $now, 'reprise par prénom');
+                if ($mm !== null) {
+                    return array('ok' => false, 'error' => array('code' => 'CLIENT_MISMATCH', 'message' => killer_client_refusal($mm)), 'logged' => true);
+                }
             } else {
                 // La session seule fait foi : plus d'entrée dans la partie par simple saisie d'un prénom.
                 $pi = game_player_index_by_token($state, killer_session_token());
                 if ($pi === null) {
+                    // Tentative avec le prénom d'un joueur existant depuis un autre appareil : signalée à l'animateur.
+                    if (isset($msg['name']) && is_string($msg['name']) && trim($msg['name']) !== '') {
+                        $ni = game_player_index($state, $msg['name']);
+                        if ($ni !== null) {
+                            $mm = game_client_check($state, $ni, $now, 'tentative par prénom');
+                            if ($mm !== null) {
+                                return array('ok' => false, 'error' => array('code' => 'CLIENT_MISMATCH', 'message' => killer_client_refusal($mm)), 'logged' => true);
+                            }
+                        }
+                    }
                     if (killer_session_token() !== '') killer_clear_session_cookie();
                     throw new GameError('SESSION', "Session introuvable : utilise le même téléphone que celui de ton inscription.", 401);
+                }
+                $mm = game_client_check($state, $pi, $now, 'session cookie');
+                if ($mm !== null) {
+                    return array('ok' => false, 'error' => array('code' => 'CLIENT_MISMATCH', 'message' => killer_client_refusal($mm)), 'logged' => true);
                 }
             }
             return array('ok' => true, 'playerId' => $state['players'][$pi]['id'], 'pub' => game_pub_state($state, $now), 'view' => game_view($state, $pi, $now));
         });
+        if (is_array($out) && !empty($out['logged'])) { unset($out['logged']); killer_send(403, $out); }
         killer_send(200, $out);
         break;
 
@@ -231,6 +263,10 @@ switch ($action) {
                 $pi = game_player_index_by_token($state, killer_session_token());
                 if ($pi === null) throw new GameError('SESSION', "Session introuvable : utilise le même téléphone que celui de ton inscription.", 401);
             }
+            $mm = game_client_check($state, $pi, $now, 'élimination');
+            if ($mm !== null) {
+                return array('ok' => false, 'error' => array('code' => 'CLIENT_MISMATCH', 'message' => killer_client_refusal($mm)), 'logged' => true);
+            }
             $args = array(
                 'playerId' => $state['players'][$pi]['id'],
                 'victimId' => isset($msg['victimId']) ? $msg['victimId'] : null,
@@ -241,6 +277,7 @@ switch ($action) {
             return array('ok' => true, 'pub' => game_pub_state($state, $now), 'view' => $r['view'],
                 'result' => array('outcome' => $r['outcome'], 'bonus' => $r['bonus'], 'word' => $r['word'], 'victimName' => $r['victimName']));
         });
+        if (is_array($out) && !empty($out['logged'])) { unset($out['logged']); killer_send(403, $out); }
         killer_send(200, $out);
         break;
 

@@ -149,6 +149,72 @@ function game_player_index_by_token($state, $token)
     return null;
 }
 
+// Empreinte du client (téléphone + navigateur) déduite de l'en-tête User-Agent.
+// Sert de contrôle côté serveur : un joueur ne peut reprendre sa partie que depuis le même client.
+function game_client_info($ua = null)
+{
+    if ($ua === null) $ua = isset($_SERVER['HTTP_USER_AGENT']) ? (string)$_SERVER['HTTP_USER_AGENT'] : '';
+    $s = (string)$ua;
+    $device = 'Appareil inconnu'; $os = ''; $osKey = '';
+    if (preg_match('/iPhone/i', $s)) {
+        $device = 'iPhone';
+        if (preg_match('/OS (\d+)[._](\d+)/', $s, $m)) { $os = 'iOS ' . $m[1] . '.' . $m[2]; $osKey = 'iOS ' . $m[1]; }
+        elseif (preg_match('/OS (\d+)/', $s, $m)) { $os = 'iOS ' . $m[1]; $osKey = 'iOS ' . $m[1]; }
+    } elseif (preg_match('/iPad/i', $s)) {
+        $device = 'iPad';
+        if (preg_match('/OS (\d+)[._](\d+)/', $s, $m)) { $os = 'iPadOS ' . $m[1] . '.' . $m[2]; $osKey = 'iPadOS ' . $m[1]; }
+    } elseif (preg_match('/Android[^;)]*;\s*([^;)]+?)(?:\s+Build\/[^;)]*)?[;)]/i', $s, $m)) {
+        $model = trim(preg_replace('/\s+Build\/.*$/i', '', $m[1]));
+        $device = 'Android ' . $model;
+        if (preg_match('/Android (\d+)/i', $s, $m2)) { $os = 'Android ' . $m2[1]; $osKey = 'Android ' . $m2[1]; }
+    } elseif (preg_match('/Windows NT/i', $s)) { $device = 'Windows'; }
+    elseif (preg_match('/Macintosh|Mac OS X/i', $s)) { $device = 'Mac'; }
+    elseif (preg_match('/Linux/i', $s)) { $device = 'Linux'; }
+    $browser = 'Navigateur inconnu';
+    if (preg_match('/EdgA?\/|Edge\//i', $s)) $browser = 'Edge';
+    elseif (preg_match('/SamsungBrowser\//i', $s)) $browser = 'Samsung Internet';
+    elseif (preg_match('/OPR\/|Opera/i', $s)) $browser = 'Opera';
+    elseif (preg_match('/Firefox\/|FxiOS\//i', $s)) $browser = 'Firefox';
+    elseif (preg_match('/Chrome\/|CriOS\//i', $s)) $browser = 'Chrome';
+    elseif (preg_match('/Safari\//i', $s)) $browser = 'Safari';
+    $label = $device . ($os !== '' ? ' (' . $os . ')' : '') . ' · ' . $browser;
+    $raw = $device . '|' . $osKey . '|' . $browser;
+    $key = function_exists('mb_strtolower') ? mb_strtolower($raw, 'UTF-8') : strtolower($raw);
+    return array('label' => $label, 'key' => $key);
+}
+
+// Contrôle serveur : l'appareil courant correspond-il à celui de l'inscription du joueur ?
+// Retourne null si c'est le cas (ou si le joueur, inscrit avant ce contrôle, n'avait pas encore d'appareil mémorisé : on l'enregistre).
+// Sinon retourne array('expected' => ..., 'seen' => ...) et journalise une alerte pour l'animateur.
+function game_client_check(&$state, $pi, $now = null, $what = '')
+{
+    $p = $state['players'][$pi];
+    $ci = game_client_info();
+    if (!isset($p['clientKey']) || $p['clientKey'] === '') {
+        $state['players'][$pi]['client'] = $ci['label'];
+        $state['players'][$pi]['clientKey'] = $ci['key'];
+        return null;
+    }
+    if (hash_equals((string)$p['clientKey'], $ci['key'])) return null;
+    $expected = isset($p['client']) && $p['client'] !== '' ? $p['client'] : 'appareil inconnu';
+    $mm = array('expected' => $expected, 'seen' => $ci['label']);
+    if ($now !== null) {
+        // anti-doublon : ne pas répéter la même alerte (même joueur, même appareil vu) dans la minute
+        $recent = false;
+        $n = count($state['history']);
+        for ($i = max(0, $n - 6); $i < $n; $i++) {
+            $h = $state['history'][$i];
+            if (isset($h['type']) && $h['type'] === 'alerte_appareil' && $h['name'] === $p['name'] && $h['seen'] === $ci['label'] && ($now - $h['at']) < 60000) { $recent = true; break; }
+        }
+        if (!$recent) {
+            $state['history'][] = array('at' => $now, 'type' => 'alerte_appareil', 'what' => $what,
+                'playerId' => $p['id'], 'name' => $p['name'], 'expected' => $expected, 'seen' => $ci['label']);
+            if (count($state['history']) > 300) $state['history'] = array_slice($state['history'], -300);
+        }
+    }
+    return $mm;
+}
+
 function game_join(&$state, $rawName, $now)
 {
     game_tick($state, $now);
@@ -164,8 +230,10 @@ function game_join(&$state, $rawName, $now)
     }
     $id = 'p_' . bin2hex(random_bytes(4));
     while (game_player_index($state, $id) !== null) $id = 'p_' . bin2hex(random_bytes(4));
+    $ci = game_client_info();
     $p = array(
         'id' => $id, 'name' => $name, 'emoji' => game_pick_emoji($state), 'sid' => bin2hex(random_bytes(24)),
+        'client' => $ci['label'], 'clientKey' => $ci['key'],
         'joinedAt' => $now, 'alive' => true,
         'targetId' => null, 'mission' => null, 'word' => null, 'kills' => array(),
         'points' => 0, 'killedById' => null, 'killedAt' => null, 'winner' => false
@@ -430,6 +498,7 @@ function game_admin_state($state, $now)
             'targetName' => ($p['targetId'] !== null && isset($byId[$p['targetId']])) ? $byId[$p['targetId']]['name'] : null,
             'mission' => $p['mission'], 'word' => isset($p['word']) ? $p['word'] : null, 'kills' => $kills,
             'killedByName' => (!empty($p['killedById']) && isset($byId[$p['killedById']])) ? $byId[$p['killedById']]['name'] : null,
+            'client' => isset($p['client']) ? $p['client'] : '',
             'joinedAt' => $p['joinedAt']
         );
     }

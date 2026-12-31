@@ -141,7 +141,10 @@
       var prev = view;
       offset = data.pub.now - Date.now();
       pub = data.pub;
-      if (data.gone) {
+      if (data.alert) {
+        view = null;
+        flash = { kind: 'bad', text: data.alert };
+      } else if (data.gone) {
         view = null;
         if (data.pub && data.pub.session === 'libre') storeLocalId('');
         flash = { kind: 'info', text: 'La partie a été réinitialisée. Inscris-toi à nouveau.' };
