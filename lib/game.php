@@ -392,7 +392,6 @@ function game_accuse_submit(&$state, $args, $now)
     $pi = game_player_index($state, isset($args['playerId']) ? $args['playerId'] : null);
     if ($pi === null) throw new GameError('PLAYER_NOT_FOUND', "Joueur inconnu. Réidentifie-toi.");
     $p = $state['players'][$pi];
-    if (!empty($p['alive'])) throw new GameError('ALIVE', "Tu es encore en vie : pas d'accusation.");
     if (empty($p['accuse'])) {
         // Rétrocompatibilité : un joueur éliminé avant l'ouverture de l'accusation peut l'ouvrir à sa première soumission.
         $state['players'][$pi]['accuse'] = array('status' => 'open', 'suspectId' => null, 'suspectName' => null, 'reason' => null, 'submittedAt' => null, 'reviewedAt' => null, 'rejectedAt' => null, 'rejectCount' => 0);
@@ -444,6 +443,12 @@ function game_accuse_review(&$state, $args, $now)
     }
     $suspectId = $v['accuse']['suspectId'];
     $killerId = isset($v['killedById']) ? $v['killedById'] : null;
+    if ($killerId === null && !empty($v['alive'])) {
+        // Joueur vivant : son assassin est le joueur vivant qui le cible actuellement.
+        foreach ($state['players'] as $q) {
+            if (!empty($q['alive']) && $q['id'] !== $v['id'] && $q['targetId'] === $v['id']) { $killerId = $q['id']; break; }
+        }
+    }
     $correct = ($suspectId !== null && $killerId !== null && $suspectId === $killerId);
     $state['players'][$vi]['accuse']['reviewedAt'] = $now;
     if (!$correct) {
@@ -451,6 +456,26 @@ function game_accuse_review(&$state, $args, $now)
         $state['players'][$vi]['lost'] = true;
         $state['players'][$vi]['points'] = 0;
         $state['players'][$vi]['winner'] = false;
+        if (!empty($v['alive'])) {
+            // Mauvaise accusation d'un joueur vivant : l'arme se retourne contre lui, il est éliminé.
+            $vt = $state['players'][$vi]['targetId'];
+            $vm = $state['players'][$vi]['mission'];
+            $vw = isset($state['players'][$vi]['word']) ? $state['players'][$vi]['word'] : null;
+            $state['players'][$vi]['alive'] = false;
+            $state['players'][$vi]['killedById'] = null;
+            $state['players'][$vi]['killedAt'] = $now;
+            $state['players'][$vi]['targetId'] = null;
+            $state['players'][$vi]['mission'] = null;
+            $state['players'][$vi]['word'] = null;
+            foreach ($state['players'] as $j => $q) {
+                if (!empty($q['alive']) && $q['id'] !== $v['id'] && $q['targetId'] === $v['id']) {
+                    $state['players'][$j]['targetId'] = ($vt === $v['id']) ? null : $vt;
+                    $state['players'][$j]['mission'] = $vm;
+                    $state['players'][$j]['word'] = $vw;
+                    break;
+                }
+            }
+        }
         $state['history'][] = array('at' => $now, 'type' => 'accuse_wrong', 'victimId' => $v['id'], 'victimName' => $v['name'], 'suspectName' => $v['accuse']['suspectName']);
         return array('outcome' => 'wrong', 'victimName' => $v['name'], 'suspectName' => $v['accuse']['suspectName'], 'correct' => false);
     }
@@ -523,10 +548,10 @@ function game_view($state, $pi, $now)
         );
         // Tant que l'accusation n'est pas tranchée, le nom du tueur reste caché à la victime.
         if ($a['status'] === 'open' || $a['status'] === 'waiting') $killedByName = null;
-    } elseif (empty($p['alive']) && $state['phase'] === 'jeu') {
-        // Rétrocompatibilité : tout joueur éliminé a droit à l'accusation, même s'il a été tué avant cette fonctionnalité.
+    } elseif ($state['phase'] === 'jeu') {
+        // Tout joueur en cours de partie (vivant ou éliminé) peut ouvrir une accusation.
         $accuseOut = array('status' => 'open', 'suspectName' => null, 'reason' => null, 'submittedAt' => null, 'reviewedAt' => null, 'rejectedAt' => null, 'rejectCount' => 0);
-        $killedByName = null;
+        if (empty($p['alive'])) $killedByName = null;
     }
     // Joueur éliminé : il peut suivre le classement en cours pendant que la partie continue.
     $liveBoard = null;
@@ -575,6 +600,7 @@ function game_leaderboard($state)
             'points' => (int)$p['points'], 'kills' => count($p['kills']), 'bonus' => $bonus, 'wordBonus' => $wordBonus,
             'victims' => $victims, 'killList' => $killList,
             'killedByName' => (!empty($p['killedById']) && isset($byId[$p['killedById']])) ? $byId[$p['killedById']]['name'] : null,
+            'assassinName' => ($assassinId !== null && isset($byId[$assassinId])) ? $byId[$assassinId]['name'] : null,
             'lost' => !empty($p['lost']), 'accuse' => isset($p['accuse']) ? $p['accuse'] : null
         );
     }
@@ -629,6 +655,12 @@ function game_admin_state($state, $now)
         $kills = array();
         foreach ($p['kills'] as $k) {
             $kills[] = array('victimName' => isset($byId[$k['victimId']]) ? $byId[$k['victimId']]['name'] : '?', 'bonus' => !empty($k['bonus']), 'word' => !empty($k['word']), 'at' => $k['at']);
+        }
+        $assassinId = !empty($p['killedById']) ? $p['killedById'] : null;
+        if ($assassinId === null && !empty($p['alive'])) {
+            foreach ($state['players'] as $q) {
+                if (!empty($q['alive']) && $q['id'] !== $p['id'] && $q['targetId'] === $p['id']) { $assassinId = $q['id']; break; }
+            }
         }
         $players[] = array(
             'id' => $p['id'], 'name' => $p['name'], 'emoji' => isset($p['emoji']) ? $p['emoji'] : '🙂', 'alive' => (bool)$p['alive'], 'points' => (int)$p['points'],
