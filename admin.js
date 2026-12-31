@@ -1,0 +1,349 @@
+'use strict';
+/* KILLER — espace animateur (vanilla JS, sans dépendance) */
+(function () {
+  var app = document.getElementById('app');
+  var SS_CODE = 'killer.adminCode';
+  var code = '';
+  try { code = sessionStorage.getItem(SS_CODE) || ''; } catch (e) {}
+  var adm = null;
+  var offset = 0;
+  var error = '';
+  var online = true;
+  var lastKey = null;
+  var poolDirty = false;
+  var wordsDirty = false;
+  var busy = false;
+  var knocked = false;
+  var codeDraft = '';
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function serverNow() { return Date.now() + offset; }
+  function fmtTime(ms) {
+    var t = Math.max(0, Math.ceil(ms / 1000));
+    var h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
+    function p2(n) { return n < 10 ? '0' + n : '' + n; }
+    return h > 0 ? h + ':' + p2(m) + ':' + p2(s) : p2(m) + ':' + p2(s);
+  }
+  function fmtClock(ms) {
+    var d = new Date(ms);
+    function p2(n) { return n < 10 ? '0' + n : '' + n; }
+    return p2(d.getHours()) + ':' + p2(d.getMinutes());
+  }
+  // « aujourd'hui à 20:00 » ou « le 01/01 à 00:15 » selon le jour local de l'appareil.
+  function fmtDayTime(ms) {
+    var d = new Date(ms), t = new Date(serverNow());
+    function p2(n) { return n < 10 ? '0' + n : '' + n; }
+    var sameDay = d.getFullYear() === t.getFullYear() && d.getMonth() === t.getMonth() && d.getDate() === t.getDate();
+    return (sameDay ? "aujourd'hui" : 'le ' + p2(d.getDate()) + '/' + p2(d.getMonth() + 1)) + ' à ' + fmtClock(ms);
+  }
+  // Adresse de l'écran joueurs (dossier de la page animateur) et QR code associé.
+  function appUrl() {
+    try { return new URL('./', location.href).href; } catch (e) { return ''; }
+  }
+  function paintQr() {
+    var box = document.getElementById('qr-box');
+    if (!box) return;
+    var url = appUrl();
+    if (!url || typeof qrcode === 'undefined') {
+      box.innerHTML = url ? '<p class="hint">QR code indisponible : partage le lien ci-dessous.</p>' : '<p class="hint">Adresse de l\'application non détectée.</p>';
+      return;
+    }
+    try {
+      var qr = qrcode(0, 'M');
+      qr.addData(url);
+      qr.make();
+      box.innerHTML = qr.createSvgTag({ cellSize: 6, margin: 3, scalable: true });
+    } catch (e) {
+      box.innerHTML = '<p class="hint">QR code indisponible : partage le lien ci-dessous.</p>';
+    }
+  }
+
+  function api(action, payload) {
+    var body = Object.assign({ action: action, code: code }, payload || {});
+    return fetch('api.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (res) { return res.json().catch(function () { return null; }); })
+      .then(function (data) {
+        if (!data || !data.ok) {
+          var err = new Error((data && data.error && data.error.message) || 'Le serveur ne répond pas correctement.');
+          err.code = data && data.error && data.error.code;
+          throw err;
+        }
+        return data;
+      });
+  }
+
+  function call(action, payload) {
+    return api(action, payload).then(function (data) {
+      if (data.admin) { offset = data.admin.now - Date.now(); adm = data.admin; }
+      error = '';
+      return data;
+    }).catch(function (e) {
+      if (e.code === 'BAD_CODE') { try { sessionStorage.removeItem(SS_CODE); } catch (x) {} code = ''; adm = null; }
+      error = e.message;
+      return null;
+    });
+  }
+  function run(p) { busy = true; p.then(function () { busy = false; render(true); }); }
+
+  function sync() {
+    if (!code) return Promise.resolve();
+    return api('admin_sync', {}).then(function (data) {
+      offset = data.admin.now - Date.now();
+      adm = data.admin;
+      online = true;
+    }).catch(function (e) {
+      if (e.code === 'BAD_CODE') {
+        try { sessionStorage.removeItem(SS_CODE); } catch (x) {}
+        code = ''; adm = null; error = 'Code administrateur incorrect.';
+      } else { online = false; }
+    }).then(function () { render(); });
+  }
+
+  // ---------- rendu ----------
+  function screenLogin() {
+    return '<header class="top"><div class="brand"><span class="brand-knife">🔪</span> KILLER <span class="adm-tag">animateur</span></div><a class="adm-link" href="./">Écran joueurs</a></header>'
+      + '<section class="hero-wrap small"><h1 class="hero">Admin</h1></section>'
+      + (error ? '<div class="flash bad">' + esc(error) + '</div>' : '')
+      + '<div class="card"><div class="label">Accès animateur</div>'
+      + '<p class="hint">Saisis le code administrateur affiché au démarrage du serveur (et enregistré dans <code>config.json</code>).</p>'
+      + '<input id="code-input" class="input" type="password" autocomplete="off" placeholder="Code administrateur" value="' + esc(codeDraft) + '">'
+      + '<button class="btn primary" data-act="login">Entrer</button></div>';
+  }
+
+  function dashboard() {
+    var phaseLabel = { inscription: 'Inscriptions en cours', jeu: 'Partie en cours', fini: 'Partie terminée' }[adm.phase] || adm.phase;
+    var alive = adm.players.filter(function (p) { return p.alive; });
+    var modeMot = !!(adm.settings && adm.settings.mode === 'mot');
+    var html = '<header class="top"><div class="brand"><span class="brand-knife">🔪</span> KILLER <span class="adm-tag">animateur</span></div><a class="adm-link" href="./">Écran joueurs</a></header>';
+    html += error ? '<div class="flash bad">' + esc(error) + '</div>' : '';
+
+    html += '<div class="card adm-status"><div><span class="pill ' + adm.phase + '">' + phaseLabel + '</span></div>'
+      + '<div class="adm-facts"><strong>' + adm.players.length + '</strong> ' + (adm.players.length > 1 ? 'joueurs' : 'joueur') + ' · <strong>' + alive.length + '</strong> en vie · <span class="mode-pill">' + (modeMot ? '🎯 mode action + mot' : 'mode classique') + '</span></div>';
+    if (adm.phase === 'inscription') html += '<div class="countdown small" id="adm-countdown">' + fmtTime(adm.deadline - serverNow()) + '</div>'
+      + '<div class="start-at">Début de la partie : ' + esc(fmtDayTime(adm.deadline)) + '</div>';
+    html += '</div>';
+
+    html += '<div class="card adm-actions"><div class="label">Actions</div><div class="row">';
+    if (adm.phase === 'inscription') {
+      html += '<button class="btn primary sm" data-act="launch">Lancer maintenant</button>'
+        + '<button class="btn ghost sm" data-act="extend" data-min="1">+1 min</button>'
+        + '<button class="btn ghost sm" data-act="extend" data-min="5">+5 min</button>'
+        + '<button class="btn ghost sm" data-act="extend" data-min="10">+10 min</button>'
+        + '<button class="btn ghost sm" data-act="reset">Nouvelle partie…</button>';
+    } else if (adm.phase === 'jeu') {
+      html += '<button class="btn ghost sm" data-act="undo"' + (adm.canUndo ? '' : ' disabled') + '>Annuler la dernière élimination</button>'
+        + '<button class="btn ghost sm" data-act="end">Terminer la partie</button>'
+        + '<button class="btn ghost sm" data-act="reset">Nouvelle partie…</button>';
+    } else {
+      html += '<button class="btn primary sm" data-act="reset">Nouvelle partie…</button>'
+        + '<button class="btn ghost sm" data-act="undo"' + (adm.canUndo ? '' : ' disabled') + '>Annuler la dernière élimination</button>';
+    }
+    html += '</div>';
+    if (adm.phase === 'inscription') html += '<p class="hint">Le lancement est automatique quand le compte à rebours atteint zéro, à condition d\'avoir au moins ' + adm.minPlayers + ' joueurs.</p>';
+    html += '</div>';
+
+    if (adm.phase === 'inscription') {
+      html += '<div class="card schedule-card"><div class="label">Début programmé</div>'
+        + '<p class="adm-note">Fixe l\'heure de lancement, par exemple 20:00. Les inscriptions restent ouvertes jusque-là ; à l\'heure dite, la partie démarre automatiquement dès ' + adm.minPlayers + ' joueurs inscrits. Une heure déjà passée est reportée au lendemain.</p>'
+        + '<div class="row"><input id="start-time" class="input time-input" type="time" step="60" value="' + esc(fmtClock(adm.deadline)) + '">'
+        + '<button class="btn primary sm" data-act="schedule">Programmer le début</button></div></div>';
+    }
+
+    html += '<div class="card"><div class="label">Joueurs · ' + adm.players.length + '</div>';
+    if (!adm.players.length) {
+      html += '<p class="hint">Aucun joueur inscrit pour l\'instant. Les joueurs ouvrent l\'adresse affichée dans la console du serveur (même Wi-Fi).</p>';
+    } else {
+      html += '<div class="table-scroll"><table class="adm-table"><thead><tr><th>Joueur</th><th>État</th>'
+        + (adm.phase === 'inscription' ? '' : '<th>Cible</th><th>Mission</th>' + (modeMot ? '<th>Mot à faire dire</th>' : ''))
+        + '<th class="num">Pts</th><th>Éliminés</th><th></th></tr></thead><tbody>';
+      adm.players.forEach(function (p) {
+        html += '<tr><td><strong>' + esc(p.name) + '</strong>' + (p.winner ? ' 🏆' : '') + '</td>'
+          + '<td>' + (p.alive ? '<span class="alive">en vie</span>' : '<span class="dead">éliminé(e)' + (p.killedByName ? ' par ' + esc(p.killedByName) : '') + '</span>') + '</td>';
+        if (adm.phase !== 'inscription') {
+          html += '<td>' + (p.alive ? esc(p.targetName || '—') : '—') + '</td>'
+            + '<td class="mission-cell">' + (p.alive ? esc(p.mission || '—') : '—') + '</td>'
+            + (modeMot ? '<td class="word-cell">' + (p.alive ? esc(p.word || '—') : '—') + '</td>' : '');
+        }
+        html += '<td class="num">' + p.points + '</td>'
+          + '<td>' + (p.kills.length ? p.kills.map(function (k) { return esc(k.victimName) + (k.bonus ? ' ★' : '') + (k.word ? ' ✦' : ''); }).join(', ') : '—') + '</td>'
+          + '<td>' + (adm.phase === 'inscription' ? '<button class="btn ghost sm" data-act="remove" data-id="' + p.id + '">Retirer</button>' : '') + '</td></tr>';
+      });
+      html += '</tbody></table></div>';
+    }
+    html += '</div>';
+
+    if (adm.phase === 'jeu') {
+      html += '<div class="card"><div class="label">Élimination manuelle</div><p class="adm-note">Si un joueur te signale une élimination sans pouvoir la déclarer lui-même, fais-le ici. Le jeu applique la même règle : cible actuelle uniquement, héritage de la mission, points.' + (modeMot ? ' En mode action + mot, tu peux préciser si le mot a été dit (+1 point).' : '') + '</p>';
+      alive.forEach(function (p) {
+        html += '<div class="killrow"><div><span class="who">' + esc(p.name) + '</span><span class="arrow">→</span><span class="tg">' + esc(p.targetName || '—') + '</span></div>'
+          + '<button class="btn danger sm" data-act="adminkill" data-killer="' + p.id + '" data-victim="' + (p.targetId || '') + '"' + (p.targetId ? '' : ' disabled') + '>Éliminer ' + esc(p.targetName || '') + '</button></div>';
+      });
+      html += '</div>';
+    }
+
+    if (adm.phase === 'fini' && adm.leaderboard) {
+      html += '<div class="card"><div class="label">Classement final</div>';
+      adm.leaderboard.forEach(function (r) {
+        html += '<div class="killrow"><div><strong>' + r.rank + '. ' + esc(r.name) + '</strong>' + (r.winner ? ' 🏆' : '') + '</div>'
+          + '<div>' + r.points + ' pts · ' + (r.victims.length ? esc(r.victims.join(', ')) : '—') + '</div></div>';
+      });
+      html += '</div>';
+    }
+
+    html += '<div class="card"><div class="label">Liste des missions</div>'
+      + '<p class="adm-note">Une mission par ligne. Elles sont distribuées au hasard au lancement (une par joueur). Modifier la liste ne change pas les missions déjà distribuées.</p>'
+      + '<textarea id="pool" class="input" spellcheck="false">' + esc(adm.pool.join('\n')) + '</textarea>'
+      + '<button class="btn primary" data-act="savepool">Enregistrer les missions</button></div>';
+
+    html += '<div class="card"><div class="label">Mots à faire dire (mode action + mot)</div>'
+      + '<p class="adm-note">Un mot par ligne. Utilisés seulement en mode action + mot : chaque joueur en reçoit un au lancement. Le faire dire rapporte +1 point bonus ; seule l\'action de la mission permet d\'éliminer.</p>'
+      + '<textarea id="words" class="input" spellcheck="false">' + esc((adm.words || []).join('\n')) + '</textarea>'
+      + '<button class="btn primary" data-act="savewords">Enregistrer les mots</button></div>';
+
+    html += '<div class="card qr-card"><div class="label">Accès des joueurs</div>'
+      + '<p class="adm-note">Fais scanner ce QR code (ou partage le lien) : chacun s\'inscrit avec son prénom pendant le compte à rebours.</p>'
+      + '<div id="qr-box" class="qr-box"></div>'
+      + '<div class="qr-url" id="qr-url">' + esc(appUrl() || 'Adresse de l\'application non détectée') + '</div></div>';
+
+    html += '<p class="foot adm-note">Les données sont enregistrées dans le fichier JSON <code>data/store.json</code> du serveur. ' + (online ? '' : '⚠️ Connexion au serveur perdue, nouvelle tentative…') + '</p>';
+    return html;
+  }
+
+  function updateAdmCountdown() {
+    if (!adm || adm.phase !== 'inscription') return;
+    var el = document.getElementById('adm-countdown');
+    if (!el) return;
+    var left = adm.deadline - serverNow();
+    el.textContent = fmtTime(left);
+    if (left <= 0) { if (!knocked) { knocked = true; sync(); } } else { knocked = false; }
+  }
+
+  function doLogin() {
+    var inp = document.getElementById('code-input');
+    var v = inp ? inp.value.trim() : '';
+    if (!v) { error = 'Entre le code administrateur.'; render(true); return; }
+    code = v;
+    codeDraft = v;
+    api('admin_sync', {}).then(function (data) {
+      offset = data.admin.now - Date.now();
+      adm = data.admin;
+      error = '';
+      codeDraft = '';
+      try { sessionStorage.setItem(SS_CODE, code); } catch (e) {}
+      render(true);
+    }).catch(function (e) {
+      code = '';
+      error = e.code === 'BAD_CODE' ? 'Code administrateur incorrect.' : e.message;
+      render(true);
+    });
+  }
+
+  function askReset() {
+    var def = (adm.settings && adm.settings.registrationMinutes) || 10;
+    var v = prompt('Durée des inscriptions en minutes avant le coup d\'envoi :', String(def));
+    if (v === null) return;
+    var minutes = Number(String(v).replace(',', '.'));
+    if (!isFinite(minutes) || minutes < 1 || minutes > 240) { error = 'Durée invalide : indique un nombre de minutes entre 1 et 240.'; render(true); return; }
+    var wantMot = confirm('Mode action + mot ?\n\nOK : chaque joueur reçoit aussi un mot à faire dire (bonus +1 point). Seule l\'action de la mission permet d\'éliminer.\nAnnuler : mode classique (missions seules).');
+    if (adm.players.length && !confirm('Réinitialiser la partie ? Tous les joueurs, missions, points et l\'historique seront effacés.')) return;
+    run(call('admin_reset', { minutes: minutes, mode: wantMot ? 'mot' : 'classique' }));
+  }
+
+  function onClick(ev) {
+    var t = ev.target && ev.target.closest ? ev.target.closest('[data-act]') : null;
+    if (!t || t.disabled) return;
+    var act = t.getAttribute('data-act');
+    if (act === 'login') { doLogin(); return; }
+    if (!adm) return;
+    if (act === 'launch') {
+      if (!confirm('Lancer la partie maintenant ? Les cibles et les missions seront distribuées.')) return;
+      run(call('admin_launch', {}));
+    } else if (act === 'extend') {
+      run(call('admin_extend', { minutes: Number(t.getAttribute('data-min')) }));
+    } else if (act === 'undo') {
+      if (!confirm('Annuler la dernière élimination ? La victime redevient vivante et les points du tueur sont retirés.')) return;
+      run(call('admin_undo', {}));
+    } else if (act === 'end') {
+      if (!confirm('Terminer la partie maintenant ? Le classement final sera figé sur les points actuels.')) return;
+      run(call('admin_end', {}));
+    } else if (act === 'reset') {
+      askReset();
+    } else if (act === 'schedule') {
+      var ti = document.getElementById('start-time');
+      var tv = ti ? String(ti.value || '') : '';
+      var tm = /^(\d{1,2}):(\d{2})$/.exec(tv);
+      if (!tm || Number(tm[1]) > 23 || Number(tm[2]) > 59) { error = 'Choisis une heure de début valide (format HH:MM).'; render(true); return; }
+      var when = new Date(serverNow());
+      when.setHours(Number(tm[1]), Number(tm[2]), 0, 0);
+      if (when.getTime() <= serverNow()) when.setDate(when.getDate() + 1);
+      error = '';
+      if (!confirm('Programmer le début de la partie ' + fmtDayTime(when.getTime()) + ' ?\n\nLes inscriptions restent ouvertes jusque-là.') ) return;
+      run(call('admin_deadline', { at: when.getTime() }));
+    } else if (act === 'remove') {
+      var id = t.getAttribute('data-id');
+      var pl = adm.players.find(function (p) { return p.id === id; });
+      if (!pl) return;
+      if (!confirm('Retirer ' + pl.name + ' des inscriptions ?')) return;
+      run(call('admin_remove', { playerId: id }));
+    } else if (act === 'adminkill') {
+      var kid = t.getAttribute('data-killer'), vid = t.getAttribute('data-victim');
+      var kp = adm.players.find(function (p) { return p.id === kid; });
+      if (!kp || !vid) return;
+      if (!confirm('Confirmer : ' + kp.name + ' élimine ' + kp.targetName + ' ?')) return;
+      var motDit = false;
+      if (adm.settings && adm.settings.mode === 'mot' && kp.word) motDit = confirm('Bonus mot : ' + kp.targetName + ' a-t-il dit « ' + kp.word + ' » ?\n\nOK = oui (+1 point) · Annuler = non');
+      run(call('admin_kill', { killerId: kid, victimId: vid, word: motDit }));
+    } else if (act === 'savewords') {
+      var wt = document.getElementById('words');
+      var wlines = (wt ? wt.value : '').split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
+      busy = true;
+      call('admin_words', { words: wlines }).then(function (d) { if (d) wordsDirty = false; busy = false; render(true); });
+    } else if (act === 'savepool') {
+      var ta = document.getElementById('pool');
+      var lines = (ta ? ta.value : '').split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
+      busy = true;
+      call('admin_pool', { pool: lines }).then(function (d) { if (d) poolDirty = false; busy = false; render(true); });
+    }
+  }
+
+  function sigOf() {
+    if (!adm) return 'login|' + error;
+    var copy = {};
+    Object.keys(adm).forEach(function (k) { if (k !== 'now') copy[k] = adm[k]; });
+    return JSON.stringify(copy) + '|' + error + '|' + online;
+  }
+
+  function render(force) {
+    if (!adm && code && !error) { app.innerHTML = '<div class="boot">Chargement…</div>'; return; }
+    var sig = sigOf();
+    if (!force && sig === lastKey) { updateAdmCountdown(); return; }
+    lastKey = sig;
+    var poolEl = document.getElementById('pool');
+    var poolKeep = (poolDirty && poolEl) ? poolEl.value : null;
+    var wordsEl = document.getElementById('words');
+    var wordsKeep = (wordsDirty && wordsEl) ? wordsEl.value : null;
+    var active = document.activeElement;
+    var keep = null;
+    if (active && active.id === 'code-input') keep = { id: 'code-input', value: active.value, start: active.selectionStart, end: active.selectionEnd };
+    app.innerHTML = adm ? dashboard() : screenLogin();
+    paintQr();
+    if (poolKeep !== null) { var pe = document.getElementById('pool'); if (pe) pe.value = poolKeep; }
+    if (wordsKeep !== null) { var we = document.getElementById('words'); if (we) we.value = wordsKeep; }
+    if (keep) { var el = document.getElementById(keep.id); if (el) { el.value = keep.value; try { el.focus(); el.setSelectionRange(keep.start, keep.end); } catch (e) {} } }
+    updateAdmCountdown();
+  }
+
+  app.addEventListener('click', onClick);
+  app.addEventListener('input', function (ev) { var tid = ev.target && ev.target.id; if (tid === 'pool') poolDirty = true; if (tid === 'words') wordsDirty = true; });
+  app.addEventListener('keydown', function (ev) {
+    if (ev.target && ev.target.id === 'code-input' && ev.key === 'Enter') { ev.preventDefault(); doLogin(); }
+  });
+
+  if (code) sync(); else render(true);
+  setInterval(function () { sync(); }, 2500);
+  setInterval(updateAdmCountdown, 250);
+})();

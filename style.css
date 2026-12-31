@@ -1,0 +1,270 @@
+/* KILLER — feuille de style commune (joueurs + animateur) */
+:root{
+  --bg:#0b0b11;
+  --card:rgba(255,255,255,.045);
+  --card2:rgba(255,255,255,.075);
+  --line:rgba(255,255,255,.10);
+  --text:#f6f3ec;
+  --muted:#a7a3b4;
+  --red:#e11d48;
+  --red2:#ff5470;
+  --gold:#fbbf24;
+  --green:#34d399;
+  --radius:22px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{
+  min-height:100vh;
+  background:
+    radial-gradient(1100px 520px at 50% -140px, rgba(225,29,72,.42), transparent 62%),
+    radial-gradient(700px 420px at 110% 105%, rgba(120,40,200,.16), transparent 60%),
+    var(--bg);
+  color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  font-size:17px;
+  line-height:1.45;
+  -webkit-font-smoothing:antialiased;
+}
+#app{max-width:560px;margin:0 auto;padding:14px 16px 48px}
+a{color:inherit}
+button{font:inherit}
+.boot{text-align:center;color:var(--muted);padding:80px 0}
+
+/* ---------- barre du haut ---------- */
+.top{display:flex;align-items:center;justify-content:space-between;padding:6px 2px 10px}
+.brand{font-weight:900;letter-spacing:.16em;font-size:15px;display:flex;align-items:center;gap:8px}
+.brand-knife{font-size:18px;letter-spacing:0}
+.status{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.status.off{color:var(--red2);font-weight:700}
+
+/* ---------- héros ---------- */
+.hero-wrap{text-align:center;padding:14px 0 8px}
+.kicker{font-size:12px;letter-spacing:.22em;text-transform:uppercase;color:var(--muted)}
+.hero{
+  margin:4px 0 6px;
+  font-size:clamp(54px,17vw,84px);
+  line-height:.95;
+  font-weight:900;
+  letter-spacing:.08em;
+  text-shadow:0 0 42px rgba(225,29,72,.55);
+  background:linear-gradient(180deg,#fff 30%,#ffb3c1 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+}
+.hero-wrap.small{padding:4px 0 0}
+.hero-wrap.small .hero{font-size:44px}
+.lede{color:var(--muted);font-size:15px;margin:0 auto;max-width:330px}
+
+/* ---------- cartes ---------- */
+.card{
+  background:var(--card);
+  border:1px solid var(--line);
+  border-radius:var(--radius);
+  padding:18px;
+  margin:12px 0;
+  backdrop-filter:blur(8px);
+  -webkit-backdrop-filter:blur(8px);
+}
+.label{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);font-weight:700}
+.title{margin:6px 0 4px;font-size:24px;font-weight:800}
+.hint{color:var(--muted);font-size:14px;margin:8px 0 0}
+.muted{color:var(--muted)}
+
+/* ---------- compte à rebours ---------- */
+.count-card{text-align:center}
+.countdown{
+  font-variant-numeric:tabular-nums;
+  font-weight:900;
+  font-size:clamp(56px,18vw,80px);
+  letter-spacing:.04em;
+  line-height:1.05;
+  margin:4px 0 2px;
+  text-shadow:0 0 30px rgba(225,29,72,.45);
+}
+.countdown.small{font-size:40px}
+.count-card .hint{margin-top:2px}
+
+/* ---------- formulaires ---------- */
+.input{
+  display:block;width:100%;
+  margin:12px 0 0;
+  padding:15px 16px;
+  font-size:17px; /* évite le zoom iOS */
+  color:var(--text);
+  background:rgba(0,0,0,.28);
+  border:1px solid var(--line);
+  border-radius:14px;
+  outline:none;
+  appearance:none;-webkit-appearance:none;
+}
+.input:focus{border-color:var(--red2);box-shadow:0 0 0 3px rgba(225,29,72,.22)}
+.input::placeholder{color:#75718a}
+.select{
+  background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);
+  background-position:calc(100% - 22px) 50%,calc(100% - 16px) 50%;
+  background-size:6px 6px,6px 6px;
+  background-repeat:no-repeat;
+  padding-right:44px;
+}
+select.input option{color:#111;background:#fff}
+
+.btn{
+  display:block;width:100%;
+  margin-top:12px;
+  padding:15px 18px;
+  border-radius:15px;
+  border:1px solid transparent;
+  font-weight:800;font-size:17px;
+  cursor:pointer;
+  transition:transform .08s ease,filter .15s ease,opacity .15s ease;
+  color:#fff;
+}
+.btn:active{transform:scale(.985)}
+.btn:disabled{opacity:.38;cursor:not-allowed}
+.btn.primary{background:linear-gradient(135deg,var(--red) 0%,var(--red2) 100%);box-shadow:0 10px 28px -10px rgba(225,29,72,.75)}
+.btn.danger{background:linear-gradient(135deg,#b3122f 0%,var(--red) 100%);box-shadow:0 10px 28px -10px rgba(225,29,72,.6)}
+.btn.ghost{background:transparent;border-color:var(--line);color:var(--muted);font-weight:600}
+.btn.big{padding:19px 18px;font-size:18px;border-radius:18px}
+.btn.amber{background:linear-gradient(135deg,#d97706,#fbbf24);color:#1b1300}
+.btn.sm{display:inline-block;width:auto;margin:0;padding:8px 12px;font-size:13px;border-radius:10px}
+
+/* ---------- messages ---------- */
+.flash{
+  border-radius:16px;padding:13px 15px;margin:12px 0;
+  font-size:15px;font-weight:600;line-height:1.4;
+  border:1px solid var(--line);
+  background:var(--card2);
+}
+.flash.good{background:rgba(52,211,153,.14);border-color:rgba(52,211,153,.4);color:#bbf7e0}
+.flash.bad{background:rgba(225,29,72,.16);border-color:rgba(225,29,72,.5);color:#ffd0d9}
+.flash.info{background:rgba(96,165,250,.14);border-color:rgba(96,165,250,.38);color:#cfe3ff}
+
+/* ---------- inscription ---------- */
+.you-card{text-align:center}
+.you-name{font-size:34px;font-weight:900;margin:4px 0 2px;letter-spacing:.01em}
+.roster-card .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.chip{
+  padding:7px 12px;border-radius:999px;font-size:14px;font-weight:600;
+  background:rgba(255,255,255,.07);border:1px solid var(--line);
+}
+.chip.me{background:rgba(225,29,72,.22);border-color:rgba(225,29,72,.55)}
+
+/* ---------- jeu : cible et mission ---------- */
+.target-card{
+  text-align:center;
+  background:linear-gradient(160deg,rgba(225,29,72,.24),rgba(255,255,255,.04));
+  border-color:rgba(225,29,72,.42);
+  animation:pulse 2.6s ease-in-out infinite;
+}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(225,29,72,.0)}50%{box-shadow:0 0 46px -6px rgba(225,29,72,.5)}}
+.target-name{
+  font-size:clamp(46px,15vw,74px);font-weight:900;line-height:1.05;margin:6px 0 4px;
+  letter-spacing:.01em;overflow-wrap:anywhere;
+  text-shadow:0 0 34px rgba(255,84,112,.55);
+}
+.target-card .hint{margin-top:0}
+.mission-card{border-color:rgba(251,191,36,.32);background:linear-gradient(160deg,rgba(251,191,36,.10),rgba(255,255,255,.035))}
+.mission-text{font-size:21px;font-weight:650;line-height:1.4;margin:10px 0 0}
+.kill-card{border-color:rgba(225,29,72,.5)}
+.me-stats{display:flex;gap:10px;margin-top:14px}
+.stat{flex:1;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 8px;text-align:center}
+.stat-num{display:block;font-size:26px;font-weight:900;line-height:1.1}
+.stat-lab{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.1em}
+.my-kills{margin-top:10px;font-size:14px;color:var(--muted);text-align:center}
+
+/* ---------- éliminé ---------- */
+.dead-card{text-align:center}
+.skull{font-size:60px;line-height:1}
+.dead-by{font-size:19px;margin:6px 0 0}
+
+/* ---------- fin de partie / classement ---------- */
+.win-card{text-align:center;border-color:rgba(251,191,36,.45);background:linear-gradient(160deg,rgba(251,191,36,.16),rgba(255,255,255,.04))}
+.trophy{font-size:60px;line-height:1}
+.board-card{overflow-x:auto}
+.board{width:100%;border-collapse:collapse;margin-top:12px;font-size:15px}
+.board th{text-align:left;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);padding:0 6px 8px;font-weight:700;border-bottom:1px solid var(--line)}
+.board td{padding:11px 6px;border-bottom:1px solid rgba(255,255,255,.06);vertical-align:top}
+.board tr:last-child td{border-bottom:none}
+.board .num{text-align:right;white-space:nowrap}
+.board .rank{font-weight:900;font-size:19px;width:26px;color:var(--muted)}
+.board tr.winner .rank{color:var(--gold)}
+.board tr.me{background:rgba(225,29,72,.13)}
+.board .who-name{font-weight:800}
+.who-sub{font-size:12px;color:var(--muted);margin-top:2px}
+.you-tag{font-size:10px;background:var(--red);padding:2px 6px;border-radius:6px;vertical-align:middle;letter-spacing:.06em}
+.pts{font-weight:900;font-size:19px}
+.victims{color:#ecdfe4}
+.star{color:var(--gold);font-weight:900}
+.none{color:var(--muted)}
+.legend{font-size:12.5px;color:var(--muted);margin:12px 0 0;line-height:1.5}
+
+/* ---------- pied de page ---------- */
+.foot{margin-top:26px;text-align:center;color:var(--muted);font-size:13px}
+.rules{text-align:left;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 16px;margin-bottom:14px}
+.rules summary{cursor:pointer;font-weight:700;color:var(--text);font-size:14px}
+.rules ol{margin:10px 0 4px;padding-left:20px}
+.rules li{margin:6px 0;font-size:14px;line-height:1.45}
+.admin-link{color:var(--muted);font-size:13px;text-decoration:underline;text-underline-offset:3px}
+
+/* ---------- espace animateur ---------- */
+.adm-body #app{max-width:980px}
+.adm-tag{font-size:10px;background:var(--gold);color:#1b1300;padding:2px 6px;border-radius:6px;letter-spacing:.08em}
+.adm-link{font-size:13px;color:var(--muted);text-decoration:underline;text-underline-offset:3px}
+.adm-status{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between}
+.pill{padding:6px 12px;border-radius:999px;font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;border:1px solid}
+.pill.inscription{background:rgba(96,165,250,.16);border-color:rgba(96,165,250,.5);color:#cfe3ff}
+.pill.jeu{background:rgba(52,211,153,.16);border-color:rgba(52,211,153,.5);color:#bbf7e0}
+.pill.fini{background:rgba(251,191,36,.16);border-color:rgba(251,191,36,.5);color:#ffe6a8}
+.adm-facts{font-size:15px;color:var(--muted)}
+.adm-facts strong{color:var(--text)}
+.adm-actions .row{display:flex;flex-wrap:wrap;gap:8px}
+.adm-actions .btn{width:auto;margin:0}
+.adm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.adm-grid .card{margin:0}
+.table-scroll{overflow-x:auto}
+.adm-table{width:100%;border-collapse:collapse;font-size:14px;min-width:640px}
+.adm-table th{text-align:left;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);padding:0 6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.adm-table td{padding:9px 6px;border-bottom:1px solid rgba(255,255,255,.06);vertical-align:top}
+.adm-table tr:last-child td{border-bottom:none}
+.adm-table .mission-cell{max-width:300px;font-size:13px;color:var(--muted)}
+.adm-table .alive{color:var(--green);font-weight:700}
+.adm-table .dead{color:var(--muted)}
+.adm-table .me-row{background:transparent}
+.adm-table td.num{text-align:right;white-space:nowrap}
+textarea.input{min-height:200px;resize:vertical;line-height:1.55;font-family:inherit}
+.killrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.06);flex-wrap:wrap}
+.killrow:last-child{border-bottom:none}
+.killrow .who{font-weight:700}
+.killrow .arrow{color:var(--muted);margin:0 6px}
+.killrow .tg{color:var(--red2);font-weight:800}
+.adm-note{font-size:13px;color:var(--muted);line-height:1.5}
+.adm code{background:rgba(0,0,0,.35);padding:2px 6px;border-radius:6px;font-size:13px}
+@media (max-width:420px){
+  #app{padding:10px 12px 40px}
+  .card{padding:15px}
+}
+
+/* ---------- carte Joueurs pendant la partie ---------- */
+.game-roster{margin-top:18px;background:rgba(255,255,255,.03)}
+.chip.out{background:rgba(255,255,255,.02);border-style:dashed;border-color:rgba(255,255,255,.16);color:var(--muted)}
+.roster-dead{margin-top:10px;font-size:13px}
+
+/* ---------- mode action + mot ---------- */
+.mode-tag{margin-top:12px;padding:9px 12px;border-radius:12px;background:rgba(124,92,255,.16);border:1px solid rgba(150,120,255,.4);color:#d9ccff;font-size:13px;font-weight:650;text-align:center;line-height:1.35}
+.word-card{border-color:rgba(150,120,255,.45);background:linear-gradient(160deg,rgba(124,92,255,.22),rgba(255,255,255,.035))}
+.word-card .label{color:#c9b8ff}
+.word-text{margin:8px 0 4px;text-align:center;font-size:30px;font-weight:850;letter-spacing:.4px;color:#fff;text-shadow:0 0 22px rgba(150,120,255,.55)}
+.wordstar{color:#8fd3ff;font-weight:900}
+.check{display:flex;align-items:flex-start;gap:10px;margin:14px 0 6px;font-size:15px;font-weight:650;line-height:1.35;cursor:pointer}
+.check input{flex:none;width:22px;height:22px;margin:1px 0 0;accent-color:#7c5cff}
+.mode-pill{display:inline-block;padding:2px 8px;border-radius:999px;background:rgba(124,92,255,.18);border:1px solid rgba(150,120,255,.4);color:#d9ccff;font-size:12px;font-weight:700;white-space:nowrap}
+.word-cell{font-weight:750;color:#d9ccff}
+
+/* ---------- début programmé + QR code (animateur) ---------- */
+.start-at{margin-top:6px;font-size:13px;color:#d9ccff;font-weight:650}
+.schedule-card .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.time-input{max-width:140px;width:auto;flex:0 0 auto;font-size:22px;font-weight:750;text-align:center;padding:10px 12px}
+.qr-card{text-align:center}
+.qr-box{display:flex;justify-content:center;align-items:center;margin:12px 0 8px;min-height:60px}
+.qr-box svg{width:230px;height:230px;background:#fff;border-radius:16px;padding:10px;box-sizing:content-box}
+.qr-url{font-size:14px;font-weight:650;color:#d9ccff;word-break:break-all;line-height:1.35}
