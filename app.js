@@ -10,6 +10,8 @@
   var flash = null;        // { kind: 'good'|'bad'|'info', text }
   var lastKey = null;
   var killFormOpen = false;
+  var accuseSuspect = '';
+  var accuseReason = '';
   var selectedVictim = '';
   var deadlineKnocked = false;
   var busy = false;
@@ -19,6 +21,41 @@
   var flipKey = null;      // identité cible/mission/mot : un héritage remet les cartes face cachée
   var LS_ID = 'killer.playerId'; // mode sans cookie uniquement : identifiant du joueur gardé sur l'appareil
   var idDraft = '';        // prénom saisi dans « Retrouve ta partie »
+  var swReg = null;        // service worker pour les notifications
+
+  function notifStatus() {
+    try { return (typeof Notification !== 'undefined') ? Notification.permission : 'unsupported'; } catch (e) { return 'unsupported'; }
+  }
+  function sendNotify(title, body, tag) {
+    if (notifStatus() !== 'granted') return;
+    try {
+      if (swReg && swReg.showNotification) { swReg.showNotification(title, { body: body, tag: tag || 'killer', renotify: true }).catch(function () {}); return; }
+      new Notification(title, { body: body, tag: tag || 'killer' });
+    } catch (e) {}
+  }
+  function askNotify() {
+    if (notifStatus() === 'unsupported') { flash = { kind: 'info', text: 'Notifications non prises en charge par ce navigateur.' }; render(true); return; }
+    if (notifStatus() === 'granted') { sendNotify('🔔 Notifications activées', 'Tu recevras les alertes de la partie.', 'killer-test'); render(true); return; }
+    try {
+      var pr = Notification.requestPermission();
+      if (pr && pr.then) pr.then(function () {
+        flash = { kind: 'info', text: notifStatus() === 'granted' ? '🔔 Notifications activées.' : 'Notifications refusées : tu peux les réautoriser dans les réglages du navigateur.' };
+        render(true);
+      });
+    } catch (e) {}
+  }
+  function notifyStateChange(prev, now) {
+    if (!prev || !now || prev.id !== now.id) return;
+    if (prev.alive && !now.alive) {
+      sendNotify('☠️ Vous avez été assassiné(e)', now.accuse ? 'Désignez votre assassin et expliquez pourquoi.' : ('Éliminé(e) par ' + (now.killedByName || 'un autre joueur') + '.'), 'killer-dead');
+    }
+    var pa = prev.accuse, na = now.accuse;
+    if (pa && na) {
+      if (pa.status === 'waiting' && na.status === 'open' && na.rejectCount > pa.rejectCount) sendNotify('Justification refusée', 'Le maître du jeu a refusé ta justification (trop vague). Reformule-la.', 'killer-reject');
+      if (pa.status === 'waiting' && na.status === 'correct') sendNotify('✅ Accusation validée', 'Tu gagnes +2 points et ton assassin est éliminé.', 'killer-ok');
+      if (pa.status === 'waiting' && na.status === 'wrong') sendNotify('❌ Accusation ratée', 'Ton arme s\'est retournée contre toi : tu perds la partie.', 'killer-ko');
+    }
+  }
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -149,8 +186,9 @@
         if (data.pub && data.pub.session === 'libre') storeLocalId('');
         flash = { kind: 'info', text: 'La partie a été réinitialisée. Inscris-toi à nouveau.' };
       } else if (data.view) {
+        if (prev && prev.id === data.view.id) notifyStateChange(prev, data.view);
         if (prev && prev.id === data.view.id && prev.alive && !data.view.alive) {
-          flash = { kind: 'bad', text: '💀 Tu as été éliminé(e) par ' + (data.view.killedByName || 'un autre joueur') + '.' };
+          flash = { kind: 'bad', text: (data.pub && data.pub.victim) ? '💀 Tu as été éliminé(e) ! Désigne ton assassin et explique pourquoi.' : '💀 Tu as été éliminé(e) par ' + (data.view.killedByName || 'un autre joueur') + '.' };
         }
         view = data.view;
       } else {
@@ -191,7 +229,9 @@
       var r = data.result;
       killFormOpen = false;
       selectedVictim = '';
-      if (r.outcome === 'assassin') {
+      if (r.outcome === 'assassin_pending') {
+        flash = { kind: 'good', text: '☠️ ' + r.victimName + ' est éliminé(e) ! Tu as éliminé ton propre assassin, mais en mode victime ' + r.victimName + ' peut encore te dénoncer : le maître du jeu doit valider sa proposition.' };
+      } else if (r.outcome === 'assassin') {
         flash = { kind: 'good', text: '🏆 Tu as éliminé ton propre assassin, ' + r.victimName + ' ! +2 points bonus.' + (r.word ? ' +1 point bonus pour le mot dit.' : '') + ' Tu remportes la partie !' };
       } else {
         flash = { kind: 'good', text: '☠️ ' + r.victimName + ' est éliminé(e) ! Tu hérites de sa mission et de sa cible.' + (r.word ? ' +1 point bonus pour le mot dit.' : '') };
@@ -199,6 +239,27 @@
     }).catch(function (e) {
       flash = { kind: 'bad', text: e.message };
     }).then(function () { busy = false; render(true); });
+  }
+
+  function doAccuse() {
+    if (!view || busy) return;
+    var sel = document.getElementById('suspect-select');
+    var ta = document.getElementById('accuse-reason');
+    var suspectId = sel ? sel.value : accuseSuspect;
+    var reason = ta ? String(ta.value || '').trim() : String(accuseReason || '').trim();
+    accuseSuspect = suspectId || '';
+    accuseReason = reason;
+    if (!suspectId) { flash = { kind: 'bad', text: 'Choisis la personne que tu penses être ton assassin.' }; render(true); return; }
+    if (reason.length < 10) { flash = { kind: 'bad', text: 'Explique pourquoi en une phrase précise (par exemple : il m\'a demandé de faire ce truc absurde…).' }; render(true); return; }
+    busy = true;
+    var payload = { suspectId: suspectId, reason: reason };
+    if (modeLibre()) payload.playerId = localId();
+    api('accuse', payload).then(function (data) {
+      offset = data.pub.now - Date.now();
+      pub = data.pub; view = data.view;
+      accuseSuspect = ''; accuseReason = '';
+      flash = { kind: 'good', text: '🕵️ Accusation envoyée au maître du jeu : il doit valider ta justification.' };
+    }).catch(function (e) { flash = { kind: 'bad', text: e.message }; }).then(function () { busy = false; render(true); });
   }
 
   // Mode sans cookie : reprendre sa partie en donnant le prénom de l'inscription.
@@ -341,6 +402,7 @@
       + '<div class="start-at">Début de la partie : ' + esc(fmtStart(pub.deadline)) + '</div>'
       + '<div class="hint" id="count-hint">' + esc(hint) + '</div>'
       + (pub.mode === 'mot' ? '<div class="mode-tag">🎯 Mode action + mot : le mot rapporte un bonus, seule l\'action élimine.</div>' : '')
+      + (pub.victim ? '<div class="mode-tag victim-tag">🕵️ Mode victime : un éliminé peut démasquer son assassin et gagner +2 points.</div>' : '')
       + (pub.session === 'libre' ? '<div class="mode-tag libre-tag">🔓 Partie sans cookie : tu pourras retrouver ta partie en saisissant ton prénom.</div>' : '')
       + '</div>'
       + flashHtml();
@@ -378,12 +440,36 @@
         + '<p class="hint">Tu as changé de téléphone ou effacé tes données ? Demande à l\'animateur de vérifier ton inscription.</p></div>' + rosterCard();
     }
     if (!view.alive) {
-      return flashHtml()
-        + '<div class="card dead-card"><div class="skull">☠️</div><h2 class="title">Tu es éliminé(e)</h2>'
-        + '<p class="dead-by">Éliminé(e) par <strong>' + esc(view.killedByName || 'un autre joueur') + '</strong>.</p>'
-        + '<p class="hint">La partie continue sans toi. Le classement final s\'affichera ici.</p>'
-        + myStats() + '</div>' + rosterCard();
+      var deadHtml = flashHtml() + '<div class="card dead-card"><div class="skull">☠️</div><h2 class="title">Tu es éliminé(e)</h2>';
+      if (pub.victim && view.accuse) {
+        var ac = view.accuse;
+        if (ac.status === 'open') {
+          var prevSuspect = accuseSuspect;
+          if (!prevSuspect && ac.suspectName) { var found = pub.roster.find(function (p) { return p.name === ac.suspectName; }); if (found) prevSuspect = found.id; }
+          var prevReason = accuseReason || ac.reason || '';
+          deadHtml += '<p class="dead-by">Tu as été éliminé(e). Le maître du jeu ne révèle pas qui t\'a éliminé(e) : à toi de le démasquer.</p>';
+          if (ac.rejectCount > 0) deadHtml += '<div class="accuse-reject-note">❌ Le maître du jeu a refusé ta justification (trop vague). Reformule en expliquant précisément ce que cette personne t\'a demandé de faire.</div>';
+          deadHtml += '<div class="accuse-card"><div class="label">🕵️ J\'ai identifié mon assassin</div>';
+          deadHtml += '<p class="hint">Choisis la personne que tu penses être ton assassin, puis explique pourquoi (par exemple : « il m\'a demandé de faire ce truc absurde »).</p>';
+          deadHtml += '<select id="suspect-select" class="input select"><option value="">— choisis un prénom —</option>' + pub.roster.filter(function (p) { return p.id !== view.id; }).map(function (p) { return '<option value="' + p.id + '"' + (prevSuspect === p.id ? ' selected' : '') + '>' + esc((p.emoji || '🙂') + ' ' + p.name) + '</option>'; }).join('') + '</select>';
+          deadHtml += '<textarea id="accuse-reason" class="input" rows="4" maxlength="800" placeholder="Explique pourquoi : il/elle m\'a demandé de faire ce truc absurde…">' + esc(prevReason) + '</textarea>';
+          deadHtml += '<button id="btn-accuse" class="btn danger big">J\'ai identifié mon assassin</button>';
+          deadHtml += '<p class="hint">Si tu te trompes, ton arme se retourne contre toi et tu perds la partie. Si tu as juste : +2 points et ton assassin est éliminé.</p></div>';
+        } else if (ac.status === 'waiting') {
+          deadHtml += '<p class="dead-by">Tu as accusé <strong>' + esc(ac.suspectName || '?') + '</strong>.</p>';
+          deadHtml += '<div class="accuse-card"><div class="label">🕵️ Accusation envoyée</div><p class="accuse-reason">« ' + esc(ac.reason || '') + ' »</p><p class="hint">En attente de validation par le maître du jeu. Il vérifie que ta justification est assez précise.</p></div>';
+        } else if (ac.status === 'correct') {
+          deadHtml += '<div class="accuse-card correct"><div class="label">✅ Accusation juste</div><p class="dead-by">C\'était bien <strong>' + esc(view.killedByName || ac.suspectName || '?') + '</strong>.</p><p class="hint">Tu gagnes +2 points et ton assassin est éliminé.</p><p class="accuse-reason">« ' + esc(ac.reason || '') + ' »</p></div>';
+        } else if (ac.status === 'wrong') {
+          deadHtml += '<div class="accuse-card wrong"><div class="label">❌ Accusation ratée</div><p class="dead-by">Tu accusais <strong>' + esc(ac.suspectName || '?') + '</strong>, mais ton assassin était <strong>' + esc(view.killedByName || '?') + '</strong>.</p><p class="hint">Ton arme s\'est retournée contre toi : tu perds la partie.</p></div>';
+        }
+      } else {
+        deadHtml += '<p class="dead-by">Éliminé(e) par <strong>' + esc(view.killedByName || 'un autre joueur') + '</strong>.</p>';
+      }
+      deadHtml += '<p class="hint">La partie continue sans toi. Le classement final s\'affichera ici.</p>' + myStats() + '</div>' + rosterCard();
+      return deadHtml;
     }
+
     var html = flashHtml()
       + secretCard('target', 'Ta cible',
           '<div class="target-name">' + esc(view.targetName ? (rosterEmoji(view.targetName) + ' ' + view.targetName) : '—') + '</div>',
@@ -439,11 +525,12 @@
         + '<td class="rank">' + r.rank + '</td>'
         + '<td class="who"><div class="who-name">' + (r.alive ? esc(r.emoji || '🙂') : '☠️') + ' ' + esc(r.name) + (r.winner ? ' 🏆' : '') + (me ? ' <span class="you-tag">toi</span>' : '') + '</div>'
         + (!r.alive && r.killedByName ? '<div class="who-sub">éliminé(e) par ' + esc(r.killedByName) + '</div>' : '')
+        + (r.lost ? '<div class="who-sub lost-note">❌ accusation ratée · perd la partie</div>' : '')
         + '</td>'
         + '<td class="num pts">' + r.points + '</td>'
         + '<td class="victims">' + (vics || '<span class="none">—</span>') + '</td></tr>';
     });
-    html += '</tbody></table><p class="legend">1 point par élimination · ★ +2 points bonus pour avoir éliminé son propre assassin.' + (pub.mode === 'mot' ? ' · ✦ +1 point bonus pour le mot fait dire (seule l\'action élimine).' : '') + '</p></div>';
+    html += '</tbody></table><p class="legend">1 point par élimination · ★ +2 points bonus pour avoir éliminé son propre assassin.' + (pub.mode === 'mot' ? ' · ✦ +1 point bonus pour le mot fait dire (seule l\'action élimine).' : '') + (pub.victim ? ' · 🕵️ mode victime : accusation juste +2 points et assassin éliminé ; accusation ratée = la victime perd la partie.' : '') + '</p></div>';
     return html;
   }
 
@@ -471,6 +558,7 @@
       + '<li>Tu récupères alors sa mission et sa cible.</li>'
       + '<li>Si la mission héritée te concerne toi, tu as éliminé ton propre assassin : +2 points bonus et tu termines la partie. Attends que tous les autres joueurs aient terminé pour découvrir ton classement.</li>'
       + (pub && pub.mode === 'mot' ? '<li>Mode action + mot : ta cible doit aussi dire un mot. S\'il le dit, tu gagnes +1 point bonus ; mais seule l\'action permet de l\'éliminer. En héritant d\'une cible, tu hérites aussi de son mot.</li>' : '')
+      + (pub && pub.victim ? '<li>Mode victime : si tu es éliminé(e), tu peux désigner la personne que tu penses être ton assassin avec le bouton « J\'ai identifié mon assassin », et tu dois expliquer pourquoi (par exemple : il ou elle m\'a demandé de faire ce truc absurde). Le maître du jeu valide ta proposition ; il peut la refuser si la justification est trop vague et te demander de reformuler.</li><li>Mode victime — si tu as juste : tu gagnes +2 points et ton assassin est éliminé. Si tu te trompes de cible : ton arme se retourne contre toi et tu perds la partie.</li>' : '')
       + '</ol>'
       + '<p class="rule-tip">Si tu es assassin(e), ne le révèle pas trop fort : sinon, tu t\'attires automatiquement la suspicion. Trinque avec ta victime et finis-lui un clin d\'œil en lui montrant ta mission.</p>'
       + '<p class="rule-note">En cas de doute, le maître du jeu (Christophe) pourra arbitrer une situation litigieuse.</p>'
@@ -479,6 +567,7 @@
         ? '<p class="same-phone libre">🔓 Mode sans cookie : tu peux changer de téléphone, saisis simplement ton prénom pour retrouver ta partie.'
           + (view ? ' <button id="btn-forget" class="link-btn" type="button">Ce n\'est pas moi ? Changer de joueur</button>' : '') + '</p>'
         : '<p class="same-phone">📱 Garde le même téléphone et le même navigateur du début à la fin : ta session de joueur y est enregistrée, c\'est elle qui te permet de continuer la partie.</p>')
+      + (notifStatus() === 'default' ? '<p class="notif-line"><button id="btn-notify" class="link-btn" type="button">🔔 Activer les notifications</button></p>' : '')
       + '<a class="admin-link" href="admin.html">Espace animateur</a></footer>';
   }
 
@@ -489,7 +578,8 @@
     }
     var sig = JSON.stringify([
       pub.phase, pub.playersCount, pub.aliveCount, pub.deadline, pub.session,
-      view ? [view.id, view.alive, view.points, view.targetName, view.mission, view.word || '', view.winner, view.killedByName, view.kills.length] : null,
+      view ? [view.id, view.alive, view.points, view.targetName, view.mission, view.word || '', view.winner, view.killedByName, view.kills.length, view.lost, view.accuse ? [view.accuse.status, view.accuse.suspectName || '', view.accuse.reason || '', view.accuse.rejectedAt, view.accuse.rejectCount] : null] : null,
+      pub.victim, accuseSuspect,
       flash ? flash.kind + '|' + flash.text : null,
       killFormOpen, online, qrOpen, qrNote
     ]);
@@ -547,6 +637,8 @@
     if (identifyInput) identifyInput.addEventListener('keydown', function (e) {
       if (e.key === 'Enter') { e.preventDefault(); if (btnIdentify) btnIdentify.click(); }
     });
+    var btnNotify = document.getElementById('btn-notify');
+    if (btnNotify) btnNotify.addEventListener('click', function () { askNotify(); });
     var btnForget = document.getElementById('btn-forget');
     if (btnForget) btnForget.addEventListener('click', function () { forgetMe(); });
     var nameInput = document.getElementById('name-input');
@@ -555,6 +647,12 @@
     if (nameInput) nameInput.addEventListener('keydown', function (e) {
       if (e.key === 'Enter') { e.preventDefault(); if (btnJoin) btnJoin.click(); }
     });
+    var accSel = document.getElementById('suspect-select');
+    if (accSel) accSel.addEventListener('change', function () { accuseSuspect = accSel.value; });
+    var accTa = document.getElementById('accuse-reason');
+    if (accTa) accTa.addEventListener('input', function () { accuseReason = accTa.value; });
+    var btnAcc = document.getElementById('btn-accuse');
+    if (btnAcc) btnAcc.addEventListener('click', function () { doAccuse(); });
     var open = document.getElementById('btn-open-kill');
     if (open) open.addEventListener('click', function () {
       killFormOpen = true; selectedVictim = ''; flash = null; render(true);
@@ -571,6 +669,7 @@
   }
 
   // ---------- démarrage ----------
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js').then(function (r) { swReg = r; }).catch(function () {}); }
   sync();
   setInterval(sync, 2500);
   setInterval(updateCountdown, 250);

@@ -62,7 +62,7 @@ function game_default_state($now, $minutes = null)
         'createdAt' => $now,
         'startedAt' => null,
         'finishedAt' => null,
-        'settings' => array('registrationMinutes' => $m, 'mode' => 'classique', 'session' => 'cookie'),
+        'settings' => array('registrationMinutes' => $m, 'mode' => 'classique', 'session' => 'cookie', 'victim' => false),
         'pool' => killer_default_pool(),
         'words' => killer_default_words(),
         'players' => array(),
@@ -239,7 +239,8 @@ function game_join(&$state, $rawName, $now)
         'client' => $ci['label'], 'clientKey' => $ci['key'],
         'joinedAt' => $now, 'alive' => true,
         'targetId' => null, 'mission' => null, 'word' => null, 'kills' => array(),
-        'points' => 0, 'killedById' => null, 'killedAt' => null, 'winner' => false
+        'points' => 0, 'killedById' => null, 'killedAt' => null, 'winner' => false,
+        'accuse' => null, 'lost' => false
     );
     $state['players'][] = $p;
     $state['history'][] = array('at' => $now, 'type' => 'join', 'playerId' => $id, 'name' => $name);
@@ -327,6 +328,7 @@ function game_kill(&$state, $args, $now)
     ));
     if (count($state['undo']) > KILLER_MAX_UNDO) array_shift($state['undo']);
 
+    $victimMode = !empty($state['settings']['victim']);
     $killerId = $state['players'][$ki]['id'];
     $victimName = $state['players'][$vi]['name'];
     $inheritedTarget = $state['players'][$vi]['targetId'];
@@ -336,6 +338,10 @@ function game_kill(&$state, $args, $now)
     $state['players'][$vi]['alive'] = false;
     $state['players'][$vi]['killedById'] = $killerId;
     $state['players'][$vi]['killedAt'] = $now;
+    if ($victimMode) {
+        // Mode victime : la victime peut désigner son assassin et expliquer pourquoi.
+        $state['players'][$vi]['accuse'] = array('status' => 'open', 'suspectId' => null, 'suspectName' => null, 'reason' => null, 'submittedAt' => null, 'reviewedAt' => null, 'rejectedAt' => null, 'rejectCount' => 0);
+    }
 
     $state['players'][$ki]['kills'][] = array('victimId' => $state['players'][$vi]['id'], 'at' => $now, 'bonus' => false, 'word' => false);
     $lastKill = count($state['players'][$ki]['kills']) - 1;
@@ -352,16 +358,21 @@ function game_kill(&$state, $args, $now)
     $bonus = false;
     if ($inheritedTarget === $killerId) {
         // La mission héritée concerne le tueur lui-même : il vient d'éliminer son propre assassin.
-        $state['players'][$ki]['kills'][$lastKill]['bonus'] = true;
-        $bonus = true;
-        $state['players'][$ki]['points'] += 2;
-        $state['players'][$ki]['winner'] = true;
         $state['players'][$ki]['targetId'] = null;
         $state['players'][$ki]['mission'] = null;
         $state['players'][$ki]['word'] = null;
-        $state['phase'] = 'fini';
-        $state['finishedAt'] = $now;
-        $outcome = 'assassin';
+        if ($victimMode) {
+            // En mode victime, la victime peut encore démasquer son assassin : on attend sa proposition et la validation du MJ.
+            $outcome = 'assassin_pending';
+        } else {
+            $state['players'][$ki]['kills'][$lastKill]['bonus'] = true;
+            $bonus = true;
+            $state['players'][$ki]['points'] += 2;
+            $state['players'][$ki]['winner'] = true;
+            $state['phase'] = 'fini';
+            $state['finishedAt'] = $now;
+            $outcome = 'assassin';
+        }
     } else {
         $state['players'][$ki]['targetId'] = $inheritedTarget;
         $state['players'][$ki]['mission'] = $inheritedMission;
@@ -387,6 +398,151 @@ function game_kill(&$state, $args, $now)
         'victimId' => $state['players'][$vi]['id'], 'victimName' => $victimName, 'outcome' => $outcome, 'bonus' => $bonus, 'word' => $wordSaid
     );
     return array('outcome' => $outcome, 'bonus' => $bonus, 'word' => $wordSaid, 'victimName' => $victimName, 'view' => game_view($state, $ki, $now));
+}
+
+// Photo de l'état avant une action, pour l'annulation par l'animateur.
+function game_push_undo(&$state, $now)
+{
+    $state['undo'][] = array('at' => $now, 'snapshot' => array(
+        'phase' => $state['phase'], 'startedAt' => $state['startedAt'], 'finishedAt' => $state['finishedAt'],
+        'players' => $state['players'], 'history' => $state['history']
+    ));
+    if (count($state['undo']) > KILLER_MAX_UNDO) array_shift($state['undo']);
+}
+
+// Nombre de joueurs vivants et index du dernier vivant.
+function game_alive_indices($state)
+{
+    $out = array();
+    foreach ($state['players'] as $i => $p) { if (!empty($p['alive'])) $out[] = $i; }
+    return $out;
+}
+
+// Mode victime : la victime propose un assassin et sa justification. Le MJ doit valider.
+function game_accuse_submit(&$state, $args, $now)
+{
+    if (empty($state['settings']['victim'])) throw new GameError('NO_VICTIM_MODE', "Le mode victime n'est pas activé pour cette partie.");
+    if ($state['phase'] !== 'jeu') throw new GameError('NOT_RUNNING', "La partie n'est pas en cours.");
+    $pi = game_player_index($state, isset($args['playerId']) ? $args['playerId'] : null);
+    if ($pi === null) throw new GameError('PLAYER_NOT_FOUND', "Joueur inconnu. Réidentifie-toi.");
+    $p = $state['players'][$pi];
+    if (!empty($p['alive'])) throw new GameError('ALIVE', "Tu es encore en vie : pas d'accusation.");
+    if (empty($p['accuse']) || $p['accuse']['status'] !== 'open') {
+        throw new GameError('NO_ACCUSE', "Aucune accusation n'est attendue de ta part.");
+    }
+    $si = null;
+    if (isset($args['suspectId']) && $args['suspectId'] !== null && $args['suspectId'] !== '') {
+        foreach ($state['players'] as $i => $q) { if ($q['id'] === (string)$args['suspectId']) { $si = $i; break; } }
+    } elseif (isset($args['suspectName']) && $args['suspectName'] !== null && $args['suspectName'] !== '') {
+        $si = game_player_index($state, $args['suspectName']);
+    }
+    if ($si === null) throw new GameError('SUSPECT_NOT_FOUND', "Choisis la personne que tu penses être ton assassin.");
+    if ($si === $pi) throw new GameError('SELF', "Tu ne peux pas t'accuser toi-même.");
+    $reason = isset($args['reason']) && is_string($args['reason']) ? trim($args['reason']) : '';
+    if (strlen($reason) < 10) throw new GameError('REASON_SHORT', "Explique pourquoi tu penses que c'est cette personne (au moins une phrase).");
+    if (strlen($reason) > 800) throw new GameError('REASON_LONG', "Explication trop longue (800 caractères maximum).");
+    game_push_undo($state, $now);
+    $state['players'][$pi]['accuse']['status'] = 'waiting';
+    $state['players'][$pi]['accuse']['suspectId'] = $state['players'][$si]['id'];
+    $state['players'][$pi]['accuse']['suspectName'] = $state['players'][$si]['name'];
+    $state['players'][$pi]['accuse']['reason'] = $reason;
+    $state['players'][$pi]['accuse']['submittedAt'] = $now;
+    $state['players'][$pi]['accuse']['reviewedAt'] = null;
+    $state['history'][] = array('at' => $now, 'type' => 'accuse_submit', 'victimId' => $state['players'][$pi]['id'], 'victimName' => $state['players'][$pi]['name'], 'suspectId' => $state['players'][$si]['id'], 'suspectName' => $state['players'][$si]['name'], 'reason' => $reason);
+    return array('view' => game_view($state, $pi, $now), 'suspectName' => $state['players'][$si]['name']);
+}
+
+// Mode victime : validation par le maître du jeu.
+// decision = 'validate' (confirme) ou 'reject' (justification trop vague, la victime peut reformuler).
+function game_accuse_review(&$state, $args, $now)
+{
+    if (empty($state['settings']['victim'])) throw new GameError('NO_VICTIM_MODE', "Le mode victime n'est pas activé pour cette partie.");
+    if ($state['phase'] !== 'jeu') throw new GameError('NOT_RUNNING', "La partie n'est pas en cours.");
+    $vi = game_player_index($state, isset($args['victimId']) ? $args['victimId'] : null);
+    if ($vi === null) throw new GameError('PLAYER_NOT_FOUND', "Victime inconnue.");
+    $v = $state['players'][$vi];
+    if (empty($v['accuse']) || $v['accuse']['status'] !== 'waiting') throw new GameError('NO_PENDING', "Aucune accusation en attente de validation pour ce joueur.");
+    $decision = isset($args['decision']) ? (string)$args['decision'] : 'validate';
+    game_push_undo($state, $now);
+    if ($decision === 'reject') {
+        $state['players'][$vi]['accuse']['status'] = 'open';
+        $state['players'][$vi]['accuse']['rejectedAt'] = $now;
+        $state['players'][$vi]['accuse']['rejectCount'] = (int)$state['players'][$vi]['accuse']['rejectCount'] + 1;
+        $state['players'][$vi]['accuse']['reviewedAt'] = null;
+        $state['history'][] = array('at' => $now, 'type' => 'accuse_reject', 'victimId' => $v['id'], 'victimName' => $v['name'], 'suspectName' => $v['accuse']['suspectName']);
+        return array('outcome' => 'rejected', 'victimName' => $v['name'], 'suspectName' => $v['accuse']['suspectName']);
+    }
+    $suspectId = $v['accuse']['suspectId'];
+    $killerId = isset($v['killedById']) ? $v['killedById'] : null;
+    $correct = ($suspectId !== null && $killerId !== null && $suspectId === $killerId);
+    $state['players'][$vi]['accuse']['reviewedAt'] = $now;
+    if (!$correct) {
+        $state['players'][$vi]['accuse']['status'] = 'wrong';
+        $state['players'][$vi]['lost'] = true;
+        $state['players'][$vi]['points'] = 0;
+        $state['players'][$vi]['winner'] = false;
+        $state['history'][] = array('at' => $now, 'type' => 'accuse_wrong', 'victimId' => $v['id'], 'victimName' => $v['name'], 'suspectName' => $v['accuse']['suspectName']);
+        $alive = game_alive_indices($state);
+        if (count($alive) === 1) {
+            $li = $alive[0];
+            $state['players'][$li]['winner'] = true;
+            $state['players'][$li]['targetId'] = null;
+            $state['players'][$li]['mission'] = null;
+            $state['players'][$li]['word'] = null;
+            if ($killerId !== null && $state['players'][$li]['id'] === $killerId && !empty($state['players'][$li]['kills'])) {
+                $last = count($state['players'][$li]['kills']) - 1;
+                if ($state['players'][$li]['kills'][$last]['victimId'] === $v['id'] && empty($state['players'][$li]['kills'][$last]['bonus'])) {
+                    $state['players'][$li]['kills'][$last]['bonus'] = true;
+                    $state['players'][$li]['points'] += 2;
+                }
+            }
+            $state['phase'] = 'fini';
+            $state['finishedAt'] = $now;
+        }
+        return array('outcome' => 'wrong', 'victimName' => $v['name'], 'suspectName' => $v['accuse']['suspectName'], 'correct' => false);
+    }
+    // Accusation juste : +2 points à la victime, l'assassin est éliminé (sans droit de riposte).
+    $state['players'][$vi]['accuse']['status'] = 'correct';
+    $state['players'][$vi]['points'] += 2;
+    $ki = null;
+    foreach ($state['players'] as $i => $q) { if ($killerId !== null && $q['id'] === $killerId) { $ki = $i; break; } }
+    if ($ki !== null && !empty($state['players'][$ki]['alive'])) {
+        $kt = $state['players'][$ki]['targetId'];
+        $km = $state['players'][$ki]['mission'];
+        $kw = isset($state['players'][$ki]['word']) ? $state['players'][$ki]['word'] : null;
+        $state['players'][$ki]['alive'] = false;
+        $state['players'][$ki]['killedById'] = $v['id'];
+        $state['players'][$ki]['killedAt'] = $now;
+        $state['players'][$ki]['accuse'] = null;
+        $state['players'][$ki]['targetId'] = null;
+        $state['players'][$ki]['mission'] = null;
+        $state['players'][$ki]['word'] = null;
+        // Le joueur vivant qui visait l'assassin hérite de sa cible, de sa mission et de son mot.
+        foreach ($state['players'] as $j => $q) {
+            if (!empty($q['alive']) && $q['id'] !== $state['players'][$ki]['id'] && $q['targetId'] === $killerId) {
+                $state['players'][$j]['targetId'] = $kt;
+                $state['players'][$j]['mission'] = $km;
+                $state['players'][$j]['word'] = $kw;
+                break;
+            }
+        }
+    }
+    $state['history'][] = array('at' => $now, 'type' => 'accuse_correct', 'victimId' => $v['id'], 'victimName' => $v['name'], 'killerId' => $killerId, 'killerName' => isset($state['players'][$ki]['name']) ? $state['players'][$ki]['name'] : '?', 'suspectName' => $v['accuse']['suspectName']);
+    $alive = game_alive_indices($state);
+    if (count($alive) === 0) {
+        $state['players'][$vi]['winner'] = true;
+        $state['phase'] = 'fini';
+        $state['finishedAt'] = $now;
+    } elseif (count($alive) === 1) {
+        $li = $alive[0];
+        $state['players'][$li]['winner'] = true;
+        $state['players'][$li]['targetId'] = null;
+        $state['players'][$li]['mission'] = null;
+        $state['players'][$li]['word'] = null;
+        $state['phase'] = 'fini';
+        $state['finishedAt'] = $now;
+    }
+    return array('outcome' => 'correct', 'victimName' => $v['name'], 'suspectName' => $v['accuse']['suspectName'], 'correct' => true);
 }
 
 // Vue personnelle d'un joueur (cible et mission seulement en cours de partie et si vivant).
@@ -415,10 +571,23 @@ function game_view($state, $pi, $now)
     }
     $killedByName = null;
     if (!empty($p['killedById']) && isset($byId[$p['killedById']])) $killedByName = $byId[$p['killedById']]['name'];
+    $victimMode = !empty($state['settings']['victim']);
+    $accuseOut = null;
+    if (!empty($p['accuse']) && is_array($p['accuse'])) {
+        $a = $p['accuse'];
+        $accuseOut = array(
+            'status' => $a['status'], 'suspectName' => isset($a['suspectName']) ? $a['suspectName'] : null,
+            'reason' => isset($a['reason']) ? $a['reason'] : null, 'submittedAt' => isset($a['submittedAt']) ? $a['submittedAt'] : null,
+            'reviewedAt' => isset($a['reviewedAt']) ? $a['reviewedAt'] : null, 'rejectedAt' => isset($a['rejectedAt']) ? $a['rejectedAt'] : null,
+            'rejectCount' => isset($a['rejectCount']) ? (int)$a['rejectCount'] : 0
+        );
+        // Tant que l'accusation n'est pas tranchée, le nom du tueur reste caché à la victime.
+        if ($victimMode && ($a['status'] === 'open' || $a['status'] === 'waiting')) $killedByName = null;
+    }
     return array(
         'id' => $p['id'], 'name' => $p['name'], 'emoji' => isset($p['emoji']) ? $p['emoji'] : '🙂', 'alive' => (bool)$p['alive'], 'points' => (int)$p['points'],
         'winner' => !empty($p['winner']), 'kills' => $kills, 'targetName' => $targetName, 'mission' => $mission, 'word' => $word,
-        'killedByName' => $killedByName, 'killedAt' => $p['killedAt']
+        'killedByName' => $killedByName, 'killedAt' => $p['killedAt'], 'lost' => !empty($p['lost']), 'accuse' => $accuseOut
     );
 }
 
@@ -444,7 +613,8 @@ function game_leaderboard($state)
             'id' => $p['id'], 'name' => $p['name'], 'emoji' => isset($p['emoji']) ? $p['emoji'] : '🙂', 'alive' => (bool)$p['alive'], 'winner' => !empty($p['winner']),
             'points' => (int)$p['points'], 'kills' => count($p['kills']), 'bonus' => $bonus, 'wordBonus' => $wordBonus,
             'victims' => $victims, 'killList' => $killList,
-            'killedByName' => (!empty($p['killedById']) && isset($byId[$p['killedById']])) ? $byId[$p['killedById']]['name'] : null
+            'killedByName' => (!empty($p['killedById']) && isset($byId[$p['killedById']])) ? $byId[$p['killedById']]['name'] : null,
+            'lost' => !empty($p['lost']), 'accuse' => isset($p['accuse']) ? $p['accuse'] : null
         );
     }
     usort($rows, function ($a, $b) {
@@ -470,16 +640,20 @@ function game_pub_state($state, $now)
     $roster = array();
     $byId = array();
     foreach ($state['players'] as $p) $byId[$p['id']] = $p;
+    $victimMode = !empty($state['settings']['victim']);
     foreach ($state['players'] as $p) {
         if ($p['alive']) $aliveCount++;
-        $roster[] = array('id' => $p['id'], 'name' => $p['name'], 'emoji' => isset($p['emoji']) ? $p['emoji'] : '🙂', 'alive' => (bool)$p['alive'], 'winner' => !empty($p['winner']), 'killedByName' => (!empty($p['killedById']) && isset($byId[$p['killedById']])) ? $byId[$p['killedById']]['name'] : null);
+        $kb = (!empty($p['killedById']) && isset($byId[$p['killedById']])) ? $byId[$p['killedById']]['name'] : null;
+        // Mode victime : le nom de l'assassin reste caché pendant la partie (le MJ le voit dans son espace).
+        if ($victimMode && $state['phase'] !== 'fini') $kb = null;
+        $roster[] = array('id' => $p['id'], 'name' => $p['name'], 'emoji' => isset($p['emoji']) ? $p['emoji'] : '🙂', 'alive' => (bool)$p['alive'], 'winner' => !empty($p['winner']), 'killedByName' => $kb);
     }
     $out = array(
         'phase' => $state['phase'], 'now' => $now, 'deadline' => $state['deadline'], 'createdAt' => $state['createdAt'],
         'startedAt' => $state['startedAt'], 'finishedAt' => $state['finishedAt'],
         'minPlayers' => KILLER_MIN_PLAYERS, 'playersCount' => count($state['players']), 'aliveCount' => $aliveCount,
         'registrationMinutes' => $state['settings']['registrationMinutes'], 'mode' => (isset($state['settings']['mode']) ? $state['settings']['mode'] : 'classique'),
-        'session' => game_session_mode($state), 'roster' => $roster
+        'session' => game_session_mode($state), 'victim' => $victimMode, 'roster' => $roster
     );
     if ($state['phase'] === 'fini') $out['leaderboard'] = game_leaderboard($state);
     return $out;
@@ -501,7 +675,8 @@ function game_admin_state($state, $now)
             'targetName' => ($p['targetId'] !== null && isset($byId[$p['targetId']])) ? $byId[$p['targetId']]['name'] : null,
             'mission' => $p['mission'], 'word' => isset($p['word']) ? $p['word'] : null, 'kills' => $kills,
             'killedByName' => (!empty($p['killedById']) && isset($byId[$p['killedById']])) ? $byId[$p['killedById']]['name'] : null,
-            'client' => isset($p['client']) ? $p['client'] : '',
+            'client' => isset($p['client']) ? $p['client'] : '', 'lost' => !empty($p['lost']),
+            'accuse' => isset($p['accuse']) ? $p['accuse'] : null,
             'joinedAt' => $p['joinedAt']
         );
     }
@@ -623,7 +798,7 @@ function game_end(&$state, $now)
 }
 
 // Nouvelle partie : joueurs et scores effacés, liste des missions conservée.
-function game_reset($state, $now, $minutes = null, $mode = null, $session = null)
+function game_reset($state, $now, $minutes = null, $mode = null, $session = null, $victim = null)
 {
     if ($minutes === null) $minutes = isset($state['settings']['registrationMinutes']) ? $state['settings']['registrationMinutes'] : 10;
     $fresh = game_default_state($now, $minutes);
@@ -633,5 +808,6 @@ function game_reset($state, $now, $minutes = null, $mode = null, $session = null
     $fresh['settings']['mode'] = ($mode === 'mot' || $mode === 'classique') ? $mode : $keepMode;
     $keepSession = game_session_mode($state);
     $fresh['settings']['session'] = ($session === 'cookie' || $session === 'libre') ? $session : $keepSession;
+    $fresh['settings']['victim'] = ($victim === null) ? !empty($state['settings']['victim']) : (bool)$victim;
     return $fresh;
 }

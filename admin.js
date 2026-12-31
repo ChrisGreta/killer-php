@@ -16,6 +16,44 @@
   var knocked = false;
   var codeDraft = '';
   var resetOpen = false;   // panneau « Nouvelle partie » (sans boîtes de dialogue)
+  var swReg = null;
+
+  function notifStatus() {
+    try { return (typeof Notification !== 'undefined') ? Notification.permission : 'unsupported'; } catch (e) { return 'unsupported'; }
+  }
+  function sendNotify(title, body, tag) {
+    if (notifStatus() !== 'granted') return;
+    try {
+      if (swReg && swReg.showNotification) { swReg.showNotification(title, { body: body, tag: tag || 'killer-admin', renotify: true }).catch(function () {}); return; }
+      new Notification(title, { body: body, tag: tag || 'killer-admin' });
+    } catch (e) {}
+  }
+  function askNotify() {
+    if (notifStatus() === 'unsupported') { error = 'Notifications non prises en charge par ce navigateur.'; render(true); return; }
+    if (notifStatus() === 'granted') { sendNotify('🔔 Notifications animateur activées', 'Tu recevras les accusations et éliminations.', 'killer-admin-test'); render(true); return; }
+    try {
+      var pr = Notification.requestPermission();
+      if (pr && pr.then) pr.then(function () { error = notifStatus() === 'granted' ? '' : 'Notifications refusées : autorise-les dans les réglages du navigateur.'; render(true); });
+    } catch (e) {}
+  }
+  function checkAdminNotif(old, nu) {
+    if (!old || !nu) return;
+    var oldP = {};
+    (old.players || []).forEach(function (p) { oldP[p.id] = p; });
+    var newAcc = (nu.players || []).filter(function (p) {
+      var o = oldP[p.id];
+      return p.accuse && p.accuse.status === 'waiting' && (!o || !o.accuse || o.accuse.status !== 'waiting');
+    });
+    if (newAcc.length) {
+      var a = newAcc[0].accuse || {};
+      sendNotify('🕵️ Accusation à valider', newAcc[0].name + ' accuse ' + (a.suspectName || '?') + '. Ouvre l\'espace animateur pour valider ou refuser la justification.', 'killer-admin-acc');
+    }
+    var justDead = (nu.players || []).filter(function (p) { var o = oldP[p.id]; return o && o.alive && !p.alive; });
+    if (justDead.length) sendNotify('☠️ Joueur éliminé', justDead.map(function (p) { return p.name; }).join(', ') + ' vient d\'être éliminé(e).', 'killer-admin-dead');
+    var alerts = (nu.history || []).filter(function (h) { return h && h.type === 'alerte_appareil'; }).length;
+    var oldAlerts = (old.history || []).filter(function (h) { return h && h.type === 'alerte_appareil'; }).length;
+    if (alerts > oldAlerts) sendNotify('⚠️ Alerte appareil', 'Une tentative depuis un autre appareil a été signalée.', 'killer-admin-device');
+  }
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -99,8 +137,10 @@
   function sync() {
     if (!code) return Promise.resolve();
     return api('admin_sync', {}).then(function (data) {
+      var oldAdm = adm;
       offset = data.admin.now - Date.now();
       adm = data.admin;
+      checkAdminNotif(oldAdm, adm);
       online = true;
     }).catch(function (e) {
       if (e.code === 'BAD_CODE') {
@@ -126,11 +166,12 @@
     var alive = adm.players.filter(function (p) { return p.alive; });
     var modeMot = !!(adm.settings && adm.settings.mode === 'mot');
     var modeLibre = !!(adm.settings && adm.settings.session === 'libre');
+    var modeVictim = !!(adm.settings && adm.settings.victim);
     var html = '<header class="top"><div class="brand"><span class="brand-knife">🔪</span> KILLER <span class="adm-tag">animateur</span></div><a class="adm-link" href="./">Écran joueurs</a></header>';
     html += error ? '<div class="flash bad">' + esc(error) + '</div>' : '';
 
     html += '<div class="card adm-status"><div><span class="pill ' + adm.phase + '">' + phaseLabel + '</span></div>'
-      + '<div class="adm-facts"><strong>' + adm.players.length + '</strong> ' + (adm.players.length > 1 ? 'joueurs' : 'joueur') + ' · <strong>' + alive.length + '</strong> en vie · <span class="mode-pill">' + (modeMot ? '🎯 mode action + mot' : 'mode classique') + '</span> <span class="mode-pill">' + (modeLibre ? '🔓 sans cookie' : '🍪 session cookie') + '</span></div>';
+      + '<div class="adm-facts"><strong>' + adm.players.length + '</strong> ' + (adm.players.length > 1 ? 'joueurs' : 'joueur') + ' · <strong>' + alive.length + '</strong> en vie · <span class="mode-pill">' + (modeMot ? '🎯 mode action + mot' : '🎯 mode classique') + '</span> ' + (modeVictim ? '<span class="mode-pill">🕵️ mode victime</span> ' : '') + '<span class="mode-pill">' + (modeLibre ? '🔓 sans cookie' : '🍪 session cookie') + '</span></div>';
     if (adm.phase === 'inscription') html += '<div class="countdown small" id="adm-countdown">' + fmtTime(adm.deadline - serverNow()) + '</div>'
       + '<div class="start-at">Début de la partie : ' + esc(fmtDayTime(adm.deadline)) + '</div>';
     html += '</div>';
@@ -164,17 +205,37 @@
       html += '</div>';
     }
 
+    if (notifStatus() === 'default') {
+      html += '<div class="card notif-card"><p class="hint">🔔 Reçois une notification quand un joueur est éliminé, dépose une accusation ou qu\'une alerte appareil survient.</p><button class="btn ghost sm" data-act="notify">Activer les notifications</button></div>';
+    }
+    var waitingAcc = (adm.players || []).filter(function (p) { return p.accuse && p.accuse.status === 'waiting'; });
+    if (waitingAcc.length) {
+      html += '<div class="card accuse-admin-card"><div class="label">🕵️ Accusations à valider · ' + waitingAcc.length + '</div>';
+      waitingAcc.forEach(function (p) {
+        var a = p.accuse || {};
+        html += '<div class="accuse-row"><p class="adm-note"><strong>' + esc(p.name) + '</strong> accuse <strong>' + esc(a.suspectName || '?') + '</strong> d\'être son assassin.</p>';
+        html += '<p class="accuse-reason">« ' + esc(a.reason || '') + ' »</p>';
+        html += '<p class="hint">Assassin réel (visible seulement par toi) : <strong>' + esc(p.killedByName || '?') + '</strong>. Valide seulement si la justification est précise ; sinon refuse-la pour que la victime reformule.</p>';
+        html += '<div class="row"><button class="btn primary sm" data-act="adminaccuse" data-victim="' + esc(p.id) + '" data-decision="validate">✅ Valider l\'accusation</button>';
+        html += '<button class="btn ghost sm" data-act="adminaccuse" data-victim="' + esc(p.id) + '" data-decision="reject">❌ Refuser la justification (trop vague)</button></div></div>';
+      });
+      html += '</div>';
+    }
+
     if (resetOpen) {
       var curMin = (adm.settings && adm.settings.registrationMinutes) || 10;
       var curMode = (adm.settings && adm.settings.mode) === 'mot' ? 'mot' : 'classique';
       var curSession = (adm.settings && adm.settings.session) === 'libre' ? 'libre' : 'cookie';
+      var curVictim = !!(adm.settings && adm.settings.victim);
       html += '<div class="card reset-card"><div class="label">Nouvelle partie</div>'
         + '<p class="adm-note">Choisis la durée des inscriptions, le mode et la session des joueurs. Tous les joueurs, missions, points et l\'historique seront effacés.</p>'
         + '<div class="reset-grid">'
         + '<label class="reset-field"><span>Durée des inscriptions (minutes)</span><input id="reset-minutes" class="input" type="number" min="1" max="240" step="1" inputmode="numeric" value="' + esc(curMin) + '"></label>'
         + '<label class="reset-field"><span>Mode</span><select id="reset-mode" class="input select"><option value="classique"' + (curMode === 'classique' ? ' selected' : '') + '>Classique (missions seules)</option><option value="mot"' + (curMode === 'mot' ? ' selected' : '') + '>Action + mot</option></select></label>'
         + '<label class="reset-field"><span>Session des joueurs</span><select id="reset-session" class="input select"><option value="cookie"' + (curSession === 'cookie' ? ' selected' : '') + '>Cookie (même téléphone obligatoire)</option><option value="libre"' + (curSession === 'libre' ? ' selected' : '') + '>Sans cookie (reprise par prénom)</option></select></label>'
-        + '</div><div class="row"><button class="btn primary sm" data-act="reset-confirm">Confirmer la nouvelle partie</button>'
+        + '<label class="reset-field reset-check"><span><input id="reset-victim" type="checkbox"' + (curVictim ? ' checked' : '') + '> Mode victime</span></label>'
+        + '</div><p class="adm-note">Mode victime : un joueur éliminé peut désigner son assassin et expliquer pourquoi (« il m\'a demandé de faire ce truc absurde… »). L\'animateur valide ou refuse la justification si elle est trop vague. Bonne accusation : +2 points et l\'assassin est éliminé. Mauvaise accusation : l\'arme se retourne contre la victime, elle perd la partie.</p>'
+        + '<div class="row"><button class="btn primary sm" data-act="reset-confirm">Confirmer la nouvelle partie</button>'
         + '<button class="btn ghost sm" data-act="reset-cancel">Annuler</button></div></div>';
     }
 
@@ -194,7 +255,9 @@
         + '<th>Appareil</th><th class="num">Pts</th><th>Éliminés</th><th></th></tr></thead><tbody>';
       adm.players.forEach(function (p) {
         html += '<tr><td><strong>' + (p.alive ? esc(p.emoji || '🙂') : '☠️') + ' ' + esc(p.name) + '</strong>' + (p.winner ? ' 🏆' : '') + '</td>'
-          + '<td>' + (p.alive ? '<span class="alive">en vie</span>' : '<span class="dead">éliminé(e)' + (p.killedByName ? ' par ' + esc(p.killedByName) : '') + '</span>') + '</td>';
+          + '<td>' + (p.alive ? '<span class="alive">en vie</span>' : '<span class="dead">éliminé(e)' + (p.killedByName ? ' par ' + esc(p.killedByName) : '') + '</span>')
+          + (p.lost ? '<div class="accuse-badge wrong">❌ accusation ratée · perd la partie</div>' : '')
+          + (p.accuse ? (p.accuse.status === 'waiting' ? '<div class="accuse-badge waiting">🕵️ accusation à valider</div>' : (p.accuse.status === 'open' ? '<div class="accuse-badge open">accusation à venir</div>' : (p.accuse.status === 'correct' ? '<div class="accuse-badge correct">✅ accusation juste (+2)</div>' : (p.accuse.status === 'wrong' ? '<div class="accuse-badge wrong">❌ accusation ratée</div>' : '')))) : '') + '</td>';
         if (adm.phase !== 'inscription') {
           html += '<td>' + (p.alive ? esc(p.targetName ? (admEmoji(p.targetName) + ' ' + p.targetName) : '—') : '—') + '</td>'
             + '<td class="mission-cell">' + (p.alive ? esc(p.mission || '—') : '—') + '</td>'
@@ -289,9 +352,11 @@
     if (!isFinite(minutes) || minutes < 1 || minutes > 240) { error = 'Durée invalide : indique un nombre de minutes entre 1 et 240.'; render(true); return; }
     var mode = mmv && mmv.value === 'mot' ? 'mot' : 'classique';
     var session = msv && msv.value === 'libre' ? 'libre' : 'cookie';
+    var mvv = document.getElementById('reset-victim');
+    var victim = !!(mvv && mvv.checked);
     resetOpen = false;
     error = '';
-    run(call('admin_reset', { minutes: minutes, mode: mode, session: session }));
+    run(call('admin_reset', { minutes: minutes, mode: mode, session: session, victim: victim }));
   }
 
   function onClick(ev) {
@@ -341,6 +406,14 @@
       var motDit = false;
       if (adm.settings && adm.settings.mode === 'mot' && kp.word) motDit = confirm('Bonus mot : ' + kp.targetName + ' a-t-il dit « ' + kp.word + ' » ?\n\nOK = oui (+1 point) · Annuler = non');
       run(call('admin_kill', { killerId: kid, victimId: vid, word: motDit }));
+    } else if (act === 'notify') {
+      askNotify();
+    } else if (act === 'adminaccuse') {
+      var vvid = t.getAttribute('data-victim');
+      var dec = t.getAttribute('data-decision');
+      var vp = adm.players.find(function (p) { return p.id === vvid; });
+      if (!vp) return;
+      run(call('admin_accuse', { victimId: vvid, decision: dec }));
     } else if (act === 'savewords') {
       var wt = document.getElementById('words');
       var wlines = (wt ? wt.value : '').split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
@@ -387,6 +460,7 @@
     if (ev.target && ev.target.id === 'code-input' && ev.key === 'Enter') { ev.preventDefault(); doLogin(); }
   });
 
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js').then(function (r) { swReg = r; }).catch(function () {}); }
   if (code) sync(); else render(true);
   setInterval(function () { sync(); }, 2500);
   setInterval(updateAdmCountdown, 250);

@@ -129,6 +129,7 @@ function killer_with_state($fn)
         if (!isset($state['settings']) || !is_array($state['settings'])) $state['settings'] = array('registrationMinutes' => 10, 'mode' => 'classique');
         if (!isset($state['settings']['mode'])) $state['settings']['mode'] = 'classique';
         if (!isset($state['settings']['session'])) $state['settings']['session'] = 'cookie';
+        if (!isset($state['settings']['victim'])) $state['settings']['victim'] = false;
         if (!isset($state['words']) || !is_array($state['words']) || count($state['words']) === 0) $state['words'] = killer_default_words();
         try {
             $result = $fn($state);
@@ -320,7 +321,7 @@ switch ($action) {
     case 'admin_reset':
         $out = killer_with_state(function (&$state) use ($msg, $now) {
             killer_require_admin($msg);
-            $state = game_reset($state, $now, array_key_exists('minutes', $msg) ? $msg['minutes'] : null, array_key_exists('mode', $msg) ? $msg['mode'] : null, array_key_exists('session', $msg) ? $msg['session'] : null);
+            $state = game_reset($state, $now, array_key_exists('minutes', $msg) ? $msg['minutes'] : null, array_key_exists('mode', $msg) ? $msg['mode'] : null, array_key_exists('session', $msg) ? $msg['session'] : null, array_key_exists('victim', $msg) ? (bool)$msg['victim'] : null);
             return array('ok' => true, 'admin' => game_admin_state($state, $now));
         });
         killer_send(200, $out);
@@ -382,6 +383,45 @@ switch ($action) {
             killer_require_admin($msg);
             game_end($state, $now);
             return array('ok' => true, 'admin' => game_admin_state($state, $now));
+        });
+        killer_send(200, $out);
+        break;
+
+    case 'accuse':
+        $out = killer_with_state(function (&$state) use ($msg, $now) {
+            if (game_session_mode($state) === 'libre') {
+                $pi = game_player_index($state, isset($msg['playerId']) ? $msg['playerId'] : null);
+                if ($pi === null) throw new GameError('SESSION', "Joueur introuvable : reprends ta partie avec ton prénom.", 401);
+            } else {
+                $pi = game_player_index_by_token($state, killer_session_token());
+                if ($pi === null) throw new GameError('SESSION', "Session introuvable : utilise le même téléphone que celui de ton inscription.", 401);
+            }
+            $mm = game_client_check($state, $pi, $now, 'accusation');
+            if ($mm !== null) {
+                return array('ok' => false, 'error' => array('code' => 'CLIENT_MISMATCH', 'message' => killer_client_refusal($mm)), 'logged' => true);
+            }
+            $args = array(
+                'playerId' => $state['players'][$pi]['id'],
+                'suspectId' => isset($msg['suspectId']) ? $msg['suspectId'] : null,
+                'suspectName' => isset($msg['suspectName']) ? $msg['suspectName'] : null,
+                'reason' => isset($msg['reason']) ? $msg['reason'] : null
+            );
+            $r = game_accuse_submit($state, $args, $now);
+            return array('ok' => true, 'pub' => game_pub_state($state, $now), 'view' => $r['view'], 'result' => array('suspectName' => $r['suspectName']));
+        });
+        if (is_array($out) && !empty($out['logged'])) { unset($out['logged']); killer_send(403, $out); }
+        killer_send(200, $out);
+        break;
+
+    case 'admin_accuse':
+        $out = killer_with_state(function (&$state) use ($msg, $now) {
+            killer_require_admin($msg);
+            $args = array(
+                'victimId' => isset($msg['victimId']) ? $msg['victimId'] : null,
+                'decision' => isset($msg['decision']) ? $msg['decision'] : 'validate'
+            );
+            $r = game_accuse_review($state, $args, $now);
+            return array('ok' => true, 'admin' => game_admin_state($state, $now), 'result' => $r);
         });
         killer_send(200, $out);
         break;

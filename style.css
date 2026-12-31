@@ -323,3 +323,25 @@ textarea.input{min-height:200px;resize:vertical;line-height:1.55;font-family:inh
 .client-cell{font-size:12px;color:var(--muted);white-space:nowrap}
 .alert-card{border-color:rgba(251,191,36,.45);background:rgba(251,191,36,.08)}
 .alert-line{margin:6px 0 0;font-size:13px}
+
+/* ---------- mode victime : accusation et validation ---------- */
+.victim-tag{border-color:rgba(244,114,182,.45);background:rgba(244,114,182,.10);color:#f9a8d4}
+.accuse-card{margin-top:14px;padding:14px;border:1px solid rgba(255,255,255,.14);border-radius:14px;background:rgba(255,255,255,.03)}
+.accuse-card .label{margin-bottom:8px}
+.accuse-card select,.accuse-card textarea{width:100%;margin:8px 0}
+.accuse-card.correct{border-color:rgba(74,222,128,.45);background:rgba(74,222,128,.08)}
+.accuse-card.wrong{border-color:rgba(248,113,113,.5);background:rgba(248,113,113,.08)}
+.accuse-reason{margin:8px 0;padding:10px 12px;border-left:3px solid rgba(244,114,182,.6);background:rgba(0,0,0,.18);border-radius:8px;font-style:italic}
+.accuse-reject-note{margin:10px 0;padding:10px 12px;border:1px solid rgba(251,191,36,.45);background:rgba(251,191,36,.1);border-radius:10px;font-size:13px}
+.lost-note{color:#f87171}
+.accuse-admin-card{border-color:rgba(244,114,182,.45)}
+.accuse-row{padding:12px 0;border-top:1px solid rgba(255,255,255,.08)}
+.accuse-row:first-of-type{border-top:0}
+.accuse-badge{display:inline-block;margin-top:4px;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:700}
+.accuse-badge.waiting{background:rgba(251,191,36,.16);color:#fcd34d}
+.accuse-badge.open{background:rgba(148,163,184,.16);color:#cbd5e1}
+.accuse-badge.correct{background:rgba(74,222,128,.16);color:#86efac}
+.accuse-badge.wrong{background:rgba(248,113,113,.16);color:#fca5a5}
+.reset-check span{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--text);font-weight:650}
+.reset-check input{width:18px;height:18px}
+.notif-card .btn{margin-top:6px}
