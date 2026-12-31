@@ -353,3 +353,9 @@ textarea.input{min-height:200px;resize:vertical;line-height:1.55;font-family:inh
 .assassin-label{display:block;margin:12px 0 4px;font-size:13px;font-weight:700;color:var(--text)}
 .assassin-reminders{margin:12px 0 4px;padding:12px 14px 12px 30px;border-radius:12px;background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.32);font-size:13px;line-height:1.5}
 .assassin-reminders li{margin:4px 0}
+
+/* ---------- kill-card : mission discrète et cases de confirmation ---------- */
+.kill-mission{margin:10px 0 12px;padding:10px 12px;border:1px solid rgba(255,255,255,.14);border-radius:12px;background:rgba(255,255,255,.03)}
+.kill-mission summary{cursor:pointer;font-size:13px;font-weight:700;color:var(--text)}
+.kill-mission[open] summary{margin-bottom:8px}
+.kill-action-check{margin-top:10px;font-weight:650}

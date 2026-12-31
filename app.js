@@ -10,6 +10,7 @@
   var flash = null;        // { kind: 'good'|'bad'|'info', text }
   var lastKey = null;
   var killFormOpen = false;
+  var killActionDone = false;
   var accuseSuspect = '';
   var accuseReason = '';
   var selectedVictim = '';
@@ -224,6 +225,8 @@
   function doKill() {
     var vid = viewTargetId() || selectedVictim;
     if (!view || !vid || busy) return;
+    var acb = document.getElementById('action-check');
+    if (acb && !acb.checked) { flash = { kind: 'bad', text: 'Coche « Ma cible a réalisé l\'action » pour confirmer que la mission est accomplie.' }; render(true); return; }
     busy = true;
     var wc = document.getElementById('word-check');
     var saidWord = !!(wc && wc.checked);
@@ -235,6 +238,7 @@
       view = data.view;
       var r = data.result;
       killFormOpen = false;
+      killActionDone = false;
       selectedVictim = '';
       if (r.outcome === 'assassin_pending') {
         flash = { kind: 'good', text: '☠️ ' + r.victimName + ' est éliminé(e) ! Tu as éliminé ton propre assassin, mais en mode victime ' + r.victimName + ' peut encore te dénoncer : le maître du jeu doit valider sa proposition.' };
@@ -500,9 +504,13 @@
       html += '<div class="card kill-card"><div class="label">Déclarer une élimination</div>'
         + '<p class="hint">Tu ne peux éliminer que ta cible actuelle :</p>'
         + '<div class="target-confirm"><span class="target-arrow">🎯</span> <strong>' + esc(view.targetName ? ((rosterEmoji(view.targetName) || '') + ' ' + view.targetName) : '—') + '</strong></div>'
+        + '<details class="kill-mission"><summary>🤫 Révéler discrètement depuis mon smartphone la mission à faire réaliser</summary>'
+        + '<p class="mission-text">' + esc(view.mission || '') + '</p>'
+        + '<p class="hint">Garde l\'écran discret : vérifie que ta cible a bien réalisé cette action avant de l\'éliminer.</p></details>'
         + (view.word ? '<label class="check"><input type="checkbox" id="word-check"> Ma cible a dit le mot « ' + esc(view.word) + ' » (+1 point bonus)</label>' : '')
-        + (view.word ? '<p class="hint">Le mot n\'est qu\'un bonus de +1 point : il ne permet jamais d\'éliminer. Seule la mission accomplie sur ta cible permet de l\'éliminer.</p>' : '')
-        + '<button id="btn-confirm-kill" class="btn danger"' + (viewTargetId() ? '' : ' disabled') + '>Éliminer ' + esc(view.targetName || 'ma cible') + '</button>'
+        + (view.word ? '<p class="hint">Le mot n\'est qu\'un bonus de +1 point : il ne permet jamais d\'éliminer.</p>' : '')
+        + '<label class="check kill-action-check"><input type="checkbox" id="action-check"' + (killActionDone ? ' checked' : '') + '> Ma cible a réalisé l\'action « ' + esc(view.mission || '') + ' » : elle meurt, et je récupère sa mission.</label>'
+        + '<button id="btn-confirm-kill" class="btn danger"' + ((viewTargetId() && killActionDone) ? '' : ' disabled') + '>Éliminer ' + esc(view.targetName || 'ma cible') + '</button>'
         + '<button id="btn-cancel-kill" class="btn ghost">Annuler</button>'
         + '<p class="hint">Vérifie bien avant de confirmer : l\'élimination est définitive (sauf arbitrage de l\'animateur).</p></div>';
     }
@@ -662,11 +670,13 @@
     if (btnAcc) btnAcc.addEventListener('click', function () { doAccuse(); });
     var open = document.getElementById('btn-open-kill');
     if (open) open.addEventListener('click', function () {
-      killFormOpen = true; selectedVictim = viewTargetId(); flash = null; render(true);
+      killFormOpen = true; killActionDone = false; selectedVictim = viewTargetId(); flash = null; render(true);
     });
     var cancel = document.getElementById('btn-cancel-kill');
-    if (cancel) cancel.addEventListener('click', function () { killFormOpen = false; selectedVictim = ''; render(true); });
+    if (cancel) cancel.addEventListener('click', function () { killFormOpen = false; killActionDone = false; selectedVictim = ''; render(true); });
+    var actionChk = document.getElementById('action-check');
     var confirmBtn = document.getElementById('btn-confirm-kill');
+    if (actionChk) actionChk.addEventListener('change', function () { killActionDone = !!actionChk.checked; if (confirmBtn) confirmBtn.disabled = !(killActionDone && viewTargetId()); });
     if (confirmBtn) confirmBtn.addEventListener('click', function () { doKill(); });
   }
 
