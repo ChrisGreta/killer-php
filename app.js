@@ -215,12 +215,19 @@
     }).then(function () { busy = false; render(true); });
   }
 
+  function viewTargetId() {
+    if (!view) return '';
+    if (view.targetId) return view.targetId;
+    if (view.targetName && pub && pub.roster) { var tr = pub.roster.find(function (p) { return p.name === view.targetName; }); if (tr) return tr.id; }
+    return '';
+  }
   function doKill() {
-    if (!view || !selectedVictim || busy) return;
+    var vid = viewTargetId() || selectedVictim;
+    if (!view || !vid || busy) return;
     busy = true;
     var wc = document.getElementById('word-check');
     var saidWord = !!(wc && wc.checked);
-    var killPayload = { victimId: selectedVictim, word: saidWord };
+    var killPayload = { victimId: vid, word: saidWord };
     if (modeLibre()) killPayload.playerId = localId();
     api('kill', killPayload).then(function (data) {
       offset = data.pub.now - Date.now();
@@ -449,19 +456,21 @@
           var prevReason = accuseReason || ac.reason || '';
           deadHtml += '<p class="dead-by">Tu as été éliminé(e). Le maître du jeu ne révèle pas qui t\'a éliminé(e) : à toi de le démasquer.</p>';
           if (ac.rejectCount > 0) deadHtml += '<div class="accuse-reject-note">❌ Le maître du jeu a refusé ta justification (trop vague). Reformule en expliquant précisément ce que cette personne t\'a demandé de faire.</div>';
-          deadHtml += '<div class="accuse-card"><div class="label">🕵️ J\'ai identifié mon assassin</div>';
-          deadHtml += '<p class="hint">Choisis la personne que tu penses être ton assassin, puis explique pourquoi (par exemple : « il m\'a demandé de faire ce truc absurde »).</p>';
+          deadHtml += '<div class="accuse-card assassin-card"><div class="label">🕵️ Assassin-card · J\'ai identifié mon assassin</div>';
+          deadHtml += '<p class="hint">Choisis dans la liste des autres joueurs la personne que tu penses être ton assassin, puis explique pourquoi. Exemple : « il m\'a demandé de faire ce truc absurde ».</p>';
+          deadHtml += '<label class="assassin-label" for="suspect-select">Liste des autres joueurs</label>';
           deadHtml += '<select id="suspect-select" class="input select"><option value="">— choisis un prénom —</option>' + pub.roster.filter(function (p) { return p.id !== view.id; }).map(function (p) { return '<option value="' + p.id + '"' + (prevSuspect === p.id ? ' selected' : '') + '>' + esc((p.emoji || '🙂') + ' ' + p.name) + '</option>'; }).join('') + '</select>';
-          deadHtml += '<textarea id="accuse-reason" class="input" rows="4" maxlength="800" placeholder="Explique pourquoi : il/elle m\'a demandé de faire ce truc absurde…">' + esc(prevReason) + '</textarea>';
-          deadHtml += '<button id="btn-accuse" class="btn danger big">J\'ai identifié mon assassin</button>';
-          deadHtml += '<p class="hint">Si tu te trompes, ton arme se retourne contre toi et tu perds la partie. Si tu as juste : +2 points et ton assassin est éliminé.</p></div>';
+          deadHtml += '<label class="assassin-label" for="accuse-reason">Ton explication pour convaincre le maître du jeu</label>';
+          deadHtml += '<textarea id="accuse-reason" class="input" rows="4" maxlength="800" placeholder="Explique pourquoi précisément : il/elle m\'a demandé de faire ce truc absurde… (les explications sont importantes pour convaincre le maître du jeu)">' + esc(prevReason) + '</textarea>';
+          deadHtml += '<ul class="assassin-reminders"><li><strong>Le maître du jeu validera ou non ta proposition</strong> : il peut refuser ta justification si elle est trop vague et te demander de la reformuler.</li><li><strong>Les explications sont importantes pour convaincre le maître du jeu.</strong></li><li><strong>⚠️ Risque en cas d\'erreur de cible :</strong> ton arme se retourne contre toi et tu perds la partie.</li><li>Si tu as juste : +2 points et ton assassin est éliminé(e).</li></ul>';
+          deadHtml += '<button id="btn-accuse" class="btn danger big">J\'ai identifié mon assassin</button></div>';
         } else if (ac.status === 'waiting') {
           deadHtml += '<p class="dead-by">Tu as accusé <strong>' + esc(ac.suspectName || '?') + '</strong>.</p>';
-          deadHtml += '<div class="accuse-card"><div class="label">🕵️ Accusation envoyée</div><p class="accuse-reason">« ' + esc(ac.reason || '') + ' »</p><p class="hint">En attente de validation par le maître du jeu. Il vérifie que ta justification est assez précise.</p></div>';
+          deadHtml += '<div class="accuse-card assassin-card"><div class="label">🕵️ Accusation envoyée</div><p class="accuse-reason">« ' + esc(ac.reason || '') + ' »</p><p class="hint">En attente de validation par le maître du jeu. Il vérifie que ta justification est assez précise.</p></div>';
         } else if (ac.status === 'correct') {
-          deadHtml += '<div class="accuse-card correct"><div class="label">✅ Accusation juste</div><p class="dead-by">C\'était bien <strong>' + esc(view.killedByName || ac.suspectName || '?') + '</strong>.</p><p class="hint">Tu gagnes +2 points et ton assassin est éliminé.</p><p class="accuse-reason">« ' + esc(ac.reason || '') + ' »</p></div>';
+          deadHtml += '<div class="accuse-card assassin-card correct"><div class="label">✅ Accusation juste</div><p class="dead-by">C\'était bien <strong>' + esc(view.killedByName || ac.suspectName || '?') + '</strong>.</p><p class="hint">Tu gagnes +2 points et ton assassin est éliminé.</p><p class="accuse-reason">« ' + esc(ac.reason || '') + ' »</p></div>';
         } else if (ac.status === 'wrong') {
-          deadHtml += '<div class="accuse-card wrong"><div class="label">❌ Accusation ratée</div><p class="dead-by">Tu accusais <strong>' + esc(ac.suspectName || '?') + '</strong>, mais ton assassin était <strong>' + esc(view.killedByName || '?') + '</strong>.</p><p class="hint">Ton arme s\'est retournée contre toi : tu perds la partie.</p></div>';
+          deadHtml += '<div class="accuse-card assassin-card wrong"><div class="label">❌ Accusation ratée</div><p class="dead-by">Tu accusais <strong>' + esc(ac.suspectName || '?') + '</strong>, mais ton assassin était <strong>' + esc(view.killedByName || '?') + '</strong>.</p><p class="hint">Ton arme s\'est retournée contre toi : tu perds la partie.</p></div>';
         }
       } else {
         deadHtml += '<p class="dead-by">Éliminé(e) par <strong>' + esc(view.killedByName || 'un autre joueur') + '</strong>.</p>';
@@ -488,14 +497,12 @@
     if (!killFormOpen) {
       html += '<button id="btn-open-kill" class="btn primary big">Mission accomplie ? Déclarer une élimination</button>';
     } else {
-      var others = pub.roster.filter(function (p) { return p.alive && p.id !== view.id; });
       html += '<div class="card kill-card"><div class="label">Déclarer une élimination</div>'
-        + '<p class="hint">Qui as-tu éliminé(e) ?</p>'
-        + '<select id="victim-select" class="input select"><option value="">— choisis un prénom —</option>'
-        + others.map(function (p) { return '<option value="' + p.id + '"' + (selectedVictim === p.id ? ' selected' : '') + '>' + esc((p.emoji || '🙂') + ' ' + p.name) + '</option>'; }).join('')
-        + '</select>'
+        + '<p class="hint">Tu ne peux éliminer que ta cible actuelle :</p>'
+        + '<div class="target-confirm"><span class="target-arrow">🎯</span> <strong>' + esc(view.targetName ? ((rosterEmoji(view.targetName) || '') + ' ' + view.targetName) : '—') + '</strong></div>'
         + (view.word ? '<label class="check"><input type="checkbox" id="word-check"> Ma cible a dit le mot « ' + esc(view.word) + ' » (+1 point bonus)</label>' : '')
-        + '<button id="btn-confirm-kill" class="btn danger"' + (selectedVictim ? '' : ' disabled') + '>Confirmer l\'élimination</button>'
+        + (view.word ? '<p class="hint">Le mot n\'est qu\'un bonus de +1 point : il ne permet jamais d\'éliminer. Seule la mission accomplie sur ta cible permet de l\'éliminer.</p>' : '')
+        + '<button id="btn-confirm-kill" class="btn danger"' + (viewTargetId() ? '' : ' disabled') + '>Éliminer ' + esc(view.targetName || 'ma cible') + '</button>'
         + '<button id="btn-cancel-kill" class="btn ghost">Annuler</button>'
         + '<p class="hint">Vérifie bien avant de confirmer : l\'élimination est définitive (sauf arbitrage de l\'animateur).</p></div>';
     }
@@ -554,10 +561,10 @@
     return '<footer class="foot"><details class="rules"><summary>Comment jouer ?</summary><ol>'
       + '<li>Inscris-toi avec ton prénom avant la fin du compte à rebours.</li>'
       + '<li>Au coup d\'envoi, découvre ta cible et la mission qu\'elle doit accomplir pour être éliminée.</li>'
-      + '<li>Une fois la mission réussie, reviens sur cette page et déclare la personne que tu as éliminée.</li>'
+      + '<li>Une fois la mission réussie, reviens sur cette page et déclare l\'élimination de ta cible. Tu ne peux éliminer que ta cible actuelle : aucun autre joueur ne peut être choisi.</li>'
       + '<li>Tu récupères alors sa mission et sa cible.</li>'
       + '<li>Si la mission héritée te concerne toi, tu as éliminé ton propre assassin : +2 points bonus et tu termines la partie. Attends que tous les autres joueurs aient terminé pour découvrir ton classement.</li>'
-      + (pub && pub.mode === 'mot' ? '<li>Mode action + mot : ta cible doit aussi dire un mot. S\'il le dit, tu gagnes +1 point bonus ; mais seule l\'action permet de l\'éliminer. En héritant d\'une cible, tu hérites aussi de son mot.</li>' : '')
+      + (pub && pub.mode === 'mot' ? '<li>Mode action + mot : ta cible doit aussi dire un mot. S\'il le dit, tu gagnes +1 point bonus ; le mot n\'est qu\'un bonus, il ne permet jamais d\'éliminer : seule la mission accomplie sur ta cible permet de l\'éliminer. En héritant d\'une cible, tu hérites aussi de son mot.</li>' : '')
       + (pub && pub.victim ? '<li>Mode victime : si tu es éliminé(e), tu peux désigner la personne que tu penses être ton assassin avec le bouton « J\'ai identifié mon assassin », et tu dois expliquer pourquoi (par exemple : il ou elle m\'a demandé de faire ce truc absurde). Le maître du jeu valide ta proposition ; il peut la refuser si la justification est trop vague et te demander de reformuler.</li><li>Mode victime — si tu as juste : tu gagnes +2 points et ton assassin est éliminé. Si tu te trompes de cible : ton arme se retourne contre toi et tu perds la partie.</li>' : '')
       + '</ol>'
       + '<p class="rule-tip">Si tu es assassin(e), ne le révèle pas trop fort : sinon, tu t\'attires automatiquement la suspicion. Trinque avec ta victime et finis-lui un clin d\'œil en lui montrant ta mission.</p>'
@@ -655,17 +662,12 @@
     if (btnAcc) btnAcc.addEventListener('click', function () { doAccuse(); });
     var open = document.getElementById('btn-open-kill');
     if (open) open.addEventListener('click', function () {
-      killFormOpen = true; selectedVictim = ''; flash = null; render(true);
-      var s = document.getElementById('victim-select'); if (s) s.focus();
+      killFormOpen = true; selectedVictim = viewTargetId(); flash = null; render(true);
     });
     var cancel = document.getElementById('btn-cancel-kill');
     if (cancel) cancel.addEventListener('click', function () { killFormOpen = false; selectedVictim = ''; render(true); });
-    var sel = document.getElementById('victim-select');
     var confirmBtn = document.getElementById('btn-confirm-kill');
-    if (sel && confirmBtn) {
-      sel.addEventListener('change', function () { selectedVictim = sel.value; confirmBtn.disabled = !selectedVictim; });
-      confirmBtn.addEventListener('click', function () { if (selectedVictim) doKill(); });
-    }
+    if (confirmBtn) confirmBtn.addEventListener('click', function () { doKill(); });
   }
 
   // ---------- démarrage ----------

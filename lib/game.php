@@ -553,10 +553,11 @@ function game_view($state, $pi, $now)
     $p = $state['players'][$pi];
     $inGame = ($state['phase'] === 'jeu' && $p['alive']);
     $targetName = null;
+    $targetId = null;
     $mission = null;
     $word = null;
     if ($inGame) {
-        if ($p['targetId'] !== null && isset($byId[$p['targetId']])) $targetName = $byId[$p['targetId']]['name'];
+        if ($p['targetId'] !== null && isset($byId[$p['targetId']])) { $targetName = $byId[$p['targetId']]['name']; $targetId = $p['targetId']; }
         $mission = $p['mission'];
         $word = isset($p['word']) ? $p['word'] : null;
     }
@@ -586,7 +587,7 @@ function game_view($state, $pi, $now)
     }
     return array(
         'id' => $p['id'], 'name' => $p['name'], 'emoji' => isset($p['emoji']) ? $p['emoji'] : '🙂', 'alive' => (bool)$p['alive'], 'points' => (int)$p['points'],
-        'winner' => !empty($p['winner']), 'kills' => $kills, 'targetName' => $targetName, 'mission' => $mission, 'word' => $word,
+        'winner' => !empty($p['winner']), 'kills' => $kills, 'targetName' => $targetName, 'targetId' => $targetId, 'mission' => $mission, 'word' => $word,
         'killedByName' => $killedByName, 'killedAt' => $p['killedAt'], 'lost' => !empty($p['lost']), 'accuse' => $accuseOut
     );
 }
