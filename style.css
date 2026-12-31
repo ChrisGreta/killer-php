@@ -372,3 +372,4 @@ textarea.input{min-height:200px;resize:vertical;line-height:1.55;font-family:inh
 .accuse-accordion .accuse-card{border:0;background:transparent;padding:0;margin:0}
 .notify-btn{max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:420px){.top-right{gap:6px}.qr-btn{padding:6px 8px;font-size:12px}.notify-btn span{display:none}}
+.adm-table .mission-cell .mission-edit-btn{display:inline-block;margin-top:6px;white-space:nowrap}

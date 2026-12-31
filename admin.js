@@ -272,7 +272,7 @@
           + (p.accuse ? (p.accuse.status === 'waiting' ? '<div class="accuse-badge waiting">🕵️ accusation à valider</div>' : (p.accuse.status === 'open' ? '<div class="accuse-badge open">accusation à venir</div>' : (p.accuse.status === 'correct' ? '<div class="accuse-badge correct">✅ accusation juste (+2)</div>' : (p.accuse.status === 'wrong' ? '<div class="accuse-badge wrong">❌ accusation ratée</div>' : '')))) : '') + '</td>';
         if (adm.phase !== 'inscription') {
           html += '<td>' + (p.alive ? esc(p.targetName ? (admEmoji(p.targetName) + ' ' + p.targetName) : '—') : '—') + '</td>'
-            + '<td class="mission-cell">' + (p.alive ? esc(p.mission || '—') + (adm.phase === 'jeu' ? ' <button class="btn ghost sm mission-edit-btn" data-act="mission-edit" data-id="' + esc(p.id) + '">Modifier</button>' : '') : '—') + '</td>'
+            + '<td class="mission-cell">' + (p.alive ? esc(p.mission || '—') + (adm.phase === 'jeu' ? '<br><button class="btn ghost sm mission-edit-btn" data-act="mission-edit" data-id="' + esc(p.id) + '" title="Modifier la mission">✏️ Modifier</button>' : '') : '—') + '</td>'
             + (modeMot ? '<td class="word-cell">' + (p.alive ? esc(p.word || '—') : '—') + '</td>' : '');
         }
         html += '<td class="client-cell">' + esc(p.client || '—') + '</td>'
@@ -318,7 +318,7 @@
       + '<div class="qr-url" id="qr-url">' + esc(appUrl() || 'Adresse de l\'application non détectée') + '</div></div>';
 
     html += '<p class="foot adm-note">Les données sont enregistrées dans le fichier JSON <code>data/store.json</code> du serveur. ' + (online ? '' : '⚠️ Connexion au serveur perdue, nouvelle tentative…') + '</p>';
-    html += '<p class="version">Killer version ' + esc(adm.version || '1.14') + '</p>';
+    html += '<p class="version">Killer version ' + esc(adm.version || '1.15') + '</p>';
     return html;
   }
 

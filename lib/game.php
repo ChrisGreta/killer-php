@@ -2,7 +2,7 @@
 // KILLER — logique du jeu (portage PHP de lib/game.js). Base : tableau PHP sérialisé en JSON.
 // Compatible PHP 8.0+ (fonctionne aussi en 7.4).
 
-if (!defined('KILLER_VERSION')) define('KILLER_VERSION', '1.14');
+if (!defined('KILLER_VERSION')) define('KILLER_VERSION', '1.15');
 if (!defined('KILLER_MIN_PLAYERS')) define('KILLER_MIN_PLAYERS', 3);
 if (!defined('KILLER_MAX_UNDO')) define('KILLER_MAX_UNDO', 30);
 

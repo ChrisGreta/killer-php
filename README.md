@@ -1,6 +1,6 @@
 # 🔪 KILLER — version PHP 8 + base de données (hébergement o2switch)
 
-Version actuelle : **1.14** (affichée dans le pied de page joueur et animateur).
+Version actuelle : **1.15** (affichée dans le pied de page joueur et animateur).
 
 Même jeu, mêmes écrans que la version Node.js, mais en **PHP 8** avec stockage en **base MySQL / MariaDB** (PDO). Aucune dépendance, aucun terminal nécessaire : tout se fait depuis cPanel, phpMyAdmin ou le Gestionnaire de fichiers.
 
