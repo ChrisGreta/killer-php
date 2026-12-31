@@ -232,7 +232,7 @@
         + '<label class="reset-field"><span>Durée des inscriptions (minutes)</span><input id="reset-minutes" class="input" type="number" min="1" max="240" step="1" inputmode="numeric" value="' + esc(curMin) + '"></label>'
         + '<label class="reset-field"><span>Mode</span><select id="reset-mode" class="input select"><option value="classique"' + (curMode === 'classique' ? ' selected' : '') + '>Classique (missions seules)</option><option value="mot"' + (curMode === 'mot' ? ' selected' : '') + '>Action + mot</option></select></label>'
         + '<label class="reset-field"><span>Session des joueurs</span><select id="reset-session" class="input select"><option value="cookie"' + (curSession === 'cookie' ? ' selected' : '') + '>Cookie (même téléphone obligatoire)</option><option value="libre"' + (curSession === 'libre' ? ' selected' : '') + '>Sans cookie (reprise par prénom)</option></select></label>'
-        + '</div><p class="adm-note">Accusation : tout joueur en cours de partie, vivant ou éliminé, peut désigner son assassin dans la liste des autres joueurs et joindre une explication (« il m\'a demandé de faire ce truc absurde… »). L\'accusation est toujours à valider par l\'animateur (MJ), qui valide ou refuse la justification si elle est trop vague. Bonne accusation : +2 points et l\'assassin est éliminé. Mauvaise accusation : l\'arme se retourne contre le joueur, il est éliminé et perd la partie.</p>'
+        + '</div><p class="adm-note">Accusation : pendant la partie, seul un joueur encore en vie peut désigner son assassin dans la liste des autres joueurs et joindre une explication (« il m\'a demandé de faire ce truc absurde… »). L\'accusation est toujours à valider par l\'animateur (MJ), qui valide ou refuse la justification si elle est trop vague. Bonne accusation : +2 points et l\'assassin est éliminé. Mauvaise accusation : l\'arme se retourne contre le joueur, il est éliminé et perd la partie.</p>'
         + '<div class="row"><button class="btn primary sm" data-act="reset-confirm">Confirmer la nouvelle partie</button>'
         + '<button class="btn ghost sm" data-act="reset-cancel">Annuler</button></div></div>';
     }
@@ -304,7 +304,7 @@
       + '<div class="qr-url" id="qr-url">' + esc(appUrl() || 'Adresse de l\'application non détectée') + '</div></div>';
 
     html += '<p class="foot adm-note">Les données sont enregistrées dans le fichier JSON <code>data/store.json</code> du serveur. ' + (online ? '' : '⚠️ Connexion au serveur perdue, nouvelle tentative…') + '</p>';
-    html += '<p class="version">Killer version ' + esc(adm.version || '1.10') + '</p>';
+    html += '<p class="version">Killer version ' + esc(adm.version || '1.11') + '</p>';
     return html;
   }
 

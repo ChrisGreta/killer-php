@@ -361,3 +361,14 @@ textarea.input{min-height:200px;resize:vertical;line-height:1.55;font-family:inh
 .kill-action-check{margin-top:10px;font-weight:650}
 
 .version{margin:10px 0 0;text-align:center;color:var(--muted);font-size:12px;opacity:.8;letter-spacing:.02em}
+
+/* ---------- accusé : accordéon vivant + bouton notifications en-tête ---------- */
+.accuse-accordion{margin:14px 0 4px;border:1px solid rgba(244,114,182,.4);border-radius:14px;background:rgba(244,114,182,.05);padding:10px 12px}
+.accuse-accordion summary{cursor:pointer;font-weight:750;font-size:14px;color:var(--text);list-style:none}
+.accuse-accordion summary::-webkit-details-marker{display:none}
+.accuse-accordion summary::before{content:'▸ ';display:inline-block;transition:transform .15s}
+.accuse-accordion[open] summary::before{content:'▾ '}
+.accuse-accordion[open] summary{margin-bottom:8px}
+.accuse-accordion .accuse-card{border:0;background:transparent;padding:0;margin:0}
+.notify-btn{max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:420px){.top-right{gap:6px}.qr-btn{padding:6px 8px;font-size:12px}.notify-btn span{display:none}}
