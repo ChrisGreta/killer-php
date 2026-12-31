@@ -16,7 +16,7 @@
   var knocked = false;
   var codeDraft = '';
   var resetOpen = false;   // panneau « Nouvelle partie » (sans boîtes de dialogue)
-  var missionEdit = null;  // mission d'un joueur en cours de modification : { id, text }
+  var missionEdit = null;  // mission d'un joueur en cours de modification : { id, text, word }
   var swReg = null;
 
   function notifStatus() {
@@ -240,10 +240,11 @@
 
     var mp = missionEdit ? (adm.players || []).find(function (p) { return p.id === missionEdit.id; }) : null;
     if (missionEdit && mp && adm.phase === 'jeu' && mp.alive) {
-      html += '<div class="card mission-edit-card"><div class="label">Modifier la mission de ' + esc(mp.name) + '</div>'
-        + '<p class="adm-note">Seule la mission de ce joueur change : sa cible, son mot, ses points et les autres joueurs restent tels quels. Il verra la nouvelle mission en rouvrant sa carte.</p>'
+      html += '<div class="card mission-edit-card"><div class="label">Modifier la mission de ' + esc(mp.name) + (modeMot ? ' et son mot' : '') + '</div>'
+        + '<p class="adm-note">Seule la mission de ce joueur' + (modeMot ? ' et son mot à faire dire' : '') + ' changent : sa cible, ses points et les autres joueurs restent tels quels. Il verra le changement en rouvrant sa carte.</p>'
         + '<textarea id="mission-edit" class="input" spellcheck="false" maxlength="200">' + esc(missionEdit.text) + '</textarea>'
-        + '<div class="row"><button class="btn primary sm" data-act="mission-save">Enregistrer la mission</button>'
+        + (modeMot ? '<label class="reset-field"><span>Mot à faire dire (bonus, +1 point)</span><input id="mission-edit-word" class="input" spellcheck="false" maxlength="80" value="' + esc(missionEdit.word) + '"></label>' : '')
+        + '<div class="row"><button class="btn primary sm" data-act="mission-save">' + (modeMot ? 'Enregistrer la mission et le mot' : 'Enregistrer la mission') + '</button>'
         + '<button class="btn ghost sm" data-act="mission-cancel">Annuler</button></div></div>';
     }
 
@@ -314,7 +315,7 @@
       + '<div class="qr-url" id="qr-url">' + esc(appUrl() || 'Adresse de l\'application non détectée') + '</div></div>';
 
     html += '<p class="foot adm-note">Les données sont enregistrées dans le fichier JSON <code>data/store.json</code> du serveur. ' + (online ? '' : '⚠️ Connexion au serveur perdue, nouvelle tentative…') + '</p>';
-    html += '<p class="version">Killer version ' + esc(adm.version || '1.12') + '</p>';
+    html += '<p class="version">Killer version ' + esc(adm.version || '1.13') + '</p>';
     return html;
   }
 
@@ -419,7 +420,7 @@
       var meid = t.getAttribute('data-id');
       var mep = adm.players.find(function (p) { return p.id === meid; });
       if (!mep || !mep.alive) return;
-      missionEdit = { id: meid, text: mep.mission || '' };
+      missionEdit = { id: meid, text: mep.mission || '', word: mep.word || '' };
       error = '';
       render(true);
       var mef = document.getElementById('mission-edit');
@@ -430,14 +431,23 @@
       if (!missionEdit) return;
       var mel = document.getElementById('mission-edit');
       var mval = mel ? String(mel.value || '').replace(/\s+/g, ' ').trim() : '';
+      var mwm = !!(adm.settings && adm.settings.mode === 'mot');
+      var mwel = mwm ? document.getElementById('mission-edit-word') : null;
+      var wval = mwel ? String(mwel.value || '').replace(/\s+/g, ' ').trim() : '';
       var mwho = adm.players.find(function (p) { return p.id === missionEdit.id; });
       if (!mval) { error = 'La mission ne peut pas être vide.'; render(true); return; }
       if (mval.length > 200) { error = 'La mission doit tenir en 200 caractères maximum.'; render(true); return; }
-      if (mwho && mval === (mwho.mission || '')) { missionEdit = null; error = ''; render(true); return; }
+      if (mwm) {
+        if (!wval) { error = 'Le mot à faire dire ne peut pas être vide.'; render(true); return; }
+        if (wval.length > 80) { error = 'Le mot doit tenir en 80 caractères maximum.'; render(true); return; }
+      }
+      if (mwho && mval === (mwho.mission || '') && (!mwm || wval === (mwho.word || ''))) { missionEdit = null; error = ''; render(true); return; }
       var mpid = missionEdit.id;
       missionEdit = null;
       error = '';
-      run(call('admin_mission', { playerId: mpid, mission: mval }));
+      var mpayload = { playerId: mpid, mission: mval };
+      if (mwm) mpayload.word = wval;
+      run(call('admin_mission', mpayload));
     } else if (act === 'notify') {
       askNotify();
     } else if (act === 'adminaccuse') {
@@ -487,7 +497,7 @@
   }
 
   app.addEventListener('click', onClick);
-  app.addEventListener('input', function (ev) { var tid = ev.target && ev.target.id; if (tid === 'pool') poolDirty = true; if (tid === 'words') wordsDirty = true; if (tid === 'mission-edit' && missionEdit) missionEdit.text = ev.target.value; });
+  app.addEventListener('input', function (ev) { var tid = ev.target && ev.target.id; if (tid === 'pool') poolDirty = true; if (tid === 'words') wordsDirty = true; if (tid === 'mission-edit' && missionEdit) missionEdit.text = ev.target.value; if (tid === 'mission-edit-word' && missionEdit) missionEdit.word = ev.target.value; });
   app.addEventListener('keydown', function (ev) {
     if (ev.target && ev.target.id === 'code-input' && ev.key === 'Enter') { ev.preventDefault(); doLogin(); }
   });

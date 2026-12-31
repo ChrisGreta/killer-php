@@ -366,7 +366,8 @@ switch ($action) {
     case 'admin_mission':
         $out = killer_with_state(function (&$state) use ($msg, $now) {
             killer_require_admin($msg);
-            $r = game_set_mission($state, isset($msg['playerId']) ? $msg['playerId'] : null, isset($msg['mission']) ? $msg['mission'] : null, $now);
+            $wd = array_key_exists('word', $msg) ? $msg['word'] : null;
+            $r = game_set_mission($state, isset($msg['playerId']) ? $msg['playerId'] : null, isset($msg['mission']) ? $msg['mission'] : null, $wd, $now);
             return array('ok' => true, 'admin' => game_admin_state($state, $now), 'mission' => $r);
         });
         killer_send(200, $out);

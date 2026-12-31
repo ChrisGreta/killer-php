@@ -2,7 +2,7 @@
 // KILLER — logique du jeu (portage PHP de lib/game.js). Base : tableau PHP sérialisé en JSON.
 // Compatible PHP 8.0+ (fonctionne aussi en 7.4).
 
-if (!defined('KILLER_VERSION')) define('KILLER_VERSION', '1.12');
+if (!defined('KILLER_VERSION')) define('KILLER_VERSION', '1.13');
 if (!defined('KILLER_MIN_PLAYERS')) define('KILLER_MIN_PLAYERS', 3);
 if (!defined('KILLER_MAX_UNDO')) define('KILLER_MAX_UNDO', 30);
 
@@ -721,9 +721,10 @@ function game_set_words(&$state, $list)
     return $clean;
 }
 
-// L'animateur remplace la mission d'un joueur encore vivant pendant la partie.
-// Seule la mission de ce joueur change : cible, mot bonus, points et autres joueurs restent intacts.
-function game_set_mission(&$state, $playerId, $mission, $now)
+// L'animateur remplace la mission d'un joueur encore vivant pendant la partie,
+// et en mode action + mot le mot bonus à faire dire ($word = null : mot inchangé).
+// Seuls la mission et le mot de ce joueur changent : la cible, les points et les autres joueurs restent intacts.
+function game_set_mission(&$state, $playerId, $mission, $word, $now)
 {
     game_tick($state, $now);
     if ($state['phase'] !== 'jeu') {
@@ -738,11 +739,37 @@ function game_set_mission(&$state, $playerId, $mission, $now)
     if ($t === '') throw new GameError('EMPTY_MISSION', "La mission ne peut pas être vide.");
     $len = function_exists('mb_strlen') ? mb_strlen($t, 'UTF-8') : strlen($t);
     if ($len > 200) throw new GameError('LONG_MISSION', "La mission doit tenir en 200 caractères maximum.");
-    $before = $state['players'][$pi]['mission'];
-    if ($before === $t) return array('changed' => false, 'name' => $name, 'mission' => $t);
-    $state['players'][$pi]['mission'] = $t;
-    $state['history'][] = array('at' => $now, 'type' => 'mission', 'playerId' => $state['players'][$pi]['id'], 'name' => $name, 'before' => $before, 'after' => $t);
-    return array('changed' => true, 'name' => $name, 'mission' => $t);
+
+    $newWord = null;
+    if ($word !== null) {
+        if (!isset($state['settings']['mode']) || $state['settings']['mode'] !== 'mot') {
+            throw new GameError('NO_WORD_MODE', "Le mot à faire dire n'existe qu'en mode action + mot.");
+        }
+        if (!is_string($word) && !is_numeric($word)) throw new GameError('BAD_WORD', "Mot invalide.");
+        $newWord = trim(preg_replace('/\s+/u', ' ', (string)$word));
+        if ($newWord === '') throw new GameError('EMPTY_WORD', "Le mot à faire dire ne peut pas être vide.");
+        $wlen = function_exists('mb_strlen') ? mb_strlen($newWord, 'UTF-8') : strlen($newWord);
+        if ($wlen > 80) throw new GameError('LONG_WORD', "Le mot doit tenir en 80 caractères maximum.");
+    }
+
+    $beforeMission = $state['players'][$pi]['mission'];
+    $beforeWord = isset($state['players'][$pi]['word']) ? $state['players'][$pi]['word'] : null;
+    $missionChanged = ($beforeMission !== $t);
+    $wordChanged = ($newWord !== null && $newWord !== $beforeWord);
+    if (!$missionChanged && !$wordChanged) {
+        return array('changed' => false, 'name' => $name, 'mission' => $beforeMission, 'word' => $beforeWord,
+            'missionChanged' => false, 'wordChanged' => false);
+    }
+    if ($missionChanged) $state['players'][$pi]['mission'] = $t;
+    if ($wordChanged) $state['players'][$pi]['word'] = $newWord;
+    $entry = array('at' => $now, 'type' => 'mission', 'playerId' => $state['players'][$pi]['id'], 'name' => $name,
+        'missionChanged' => $missionChanged, 'wordChanged' => $wordChanged);
+    if ($missionChanged) { $entry['before'] = $beforeMission; $entry['after'] = $t; }
+    if ($wordChanged) { $entry['wordBefore'] = $beforeWord; $entry['wordAfter'] = $newWord; }
+    $state['history'][] = $entry;
+    return array('changed' => true, 'name' => $name, 'mission' => $state['players'][$pi]['mission'],
+        'word' => isset($state['players'][$pi]['word']) ? $state['players'][$pi]['word'] : null,
+        'missionChanged' => $missionChanged, 'wordChanged' => $wordChanged);
 }
 
 // Programme l'heure de début (fin du compte à rebours d'inscription) à une date précise.
