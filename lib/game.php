@@ -121,10 +121,12 @@ function game_player_index($state, $ref)
     return null;
 }
 
-// Emojis smiley distribués au hasard à l'inscription (repère visuel avec le prénom dans les listes).
+// Armes du Cluedo distribuées au hasard à l'inscription (repère visuel avec le prénom dans les listes).
+// Six armes canoniques : pistolet, poignard, chandelier, corde, clé, tuyau de plomb.
+// Au-delà de six joueurs, les armes se répètent (le serveur privilégie toujours une arme encore libre).
 function killer_emojis()
 {
-    return array('😀', '😃', '😄', '😁', '😆', '😅', '😂', '🙂', '😉', '😊', '😇', '🥰', '😍', '🤩', '😎', '🥳', '🤠', '🤓', '🧐', '😺');
+    return array('🔫', '🔪', '🕯️', '🪢', '🔧', '🔩');
 }
 
 // Choisit un emoji encore libre parmi les joueurs inscrits, au hasard.
