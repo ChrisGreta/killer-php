@@ -21,6 +21,12 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
+  // Emoji d'un joueur à partir de son prénom (repère visuel dans les listes).
+  function admEmoji(name) {
+    if (!adm || !adm.players || !name) return '';
+    var r = adm.players.find(function (x) { return x.name === name; });
+    return r && r.emoji ? r.emoji : '';
+  }
   function serverNow() { return Date.now() + offset; }
   function fmtTime(ms) {
     var t = Math.max(0, Math.ceil(ms / 1000));
@@ -161,10 +167,10 @@
         + (adm.phase === 'inscription' ? '' : '<th>Cible</th><th>Mission</th>' + (modeMot ? '<th>Mot à faire dire</th>' : ''))
         + '<th class="num">Pts</th><th>Éliminés</th><th></th></tr></thead><tbody>';
       adm.players.forEach(function (p) {
-        html += '<tr><td><strong>' + esc(p.name) + '</strong>' + (p.winner ? ' 🏆' : '') + '</td>'
+        html += '<tr><td><strong>' + (p.alive ? esc(p.emoji || '🙂') : '☠️') + ' ' + esc(p.name) + '</strong>' + (p.winner ? ' 🏆' : '') + '</td>'
           + '<td>' + (p.alive ? '<span class="alive">en vie</span>' : '<span class="dead">éliminé(e)' + (p.killedByName ? ' par ' + esc(p.killedByName) : '') + '</span>') + '</td>';
         if (adm.phase !== 'inscription') {
-          html += '<td>' + (p.alive ? esc(p.targetName || '—') : '—') + '</td>'
+          html += '<td>' + (p.alive ? esc(p.targetName ? (admEmoji(p.targetName) + ' ' + p.targetName) : '—') : '—') + '</td>'
             + '<td class="mission-cell">' + (p.alive ? esc(p.mission || '—') : '—') + '</td>'
             + (modeMot ? '<td class="word-cell">' + (p.alive ? esc(p.word || '—') : '—') + '</td>' : '');
         }
@@ -179,7 +185,7 @@
     if (adm.phase === 'jeu') {
       html += '<div class="card"><div class="label">Élimination manuelle</div><p class="adm-note">Si un joueur te signale une élimination sans pouvoir la déclarer lui-même, fais-le ici. Le jeu applique la même règle : cible actuelle uniquement, héritage de la mission, points.' + (modeMot ? ' En mode action + mot, tu peux préciser si le mot a été dit (+1 point).' : '') + '</p>';
       alive.forEach(function (p) {
-        html += '<div class="killrow"><div><span class="who">' + esc(p.name) + '</span><span class="arrow">→</span><span class="tg">' + esc(p.targetName || '—') + '</span></div>'
+        html += '<div class="killrow"><div><span class="who">' + esc((p.emoji || '🙂') + ' ' + p.name) + '</span><span class="arrow">→</span><span class="tg">' + esc(p.targetName ? (admEmoji(p.targetName) + ' ' + p.targetName) : '—') + '</span></div>'
           + '<button class="btn danger sm" data-act="adminkill" data-killer="' + p.id + '" data-victim="' + (p.targetId || '') + '"' + (p.targetId ? '' : ' disabled') + '>Éliminer ' + esc(p.targetName || '') + '</button></div>';
       });
       html += '</div>';
@@ -209,7 +215,7 @@
       + '<div id="qr-box" class="qr-box"></div>'
       + '<div class="qr-url" id="qr-url">' + esc(appUrl() || 'Adresse de l\'application non détectée') + '</div></div>';
 
-    html += '<p class="foot adm-note">Les données sont enregistrées dans la base MySQL du serveur (table <code>killer_etat</code>). ' + (online ? '' : '⚠️ Connexion au serveur perdue, nouvelle tentative…') + '</p>';
+    html += '<p class="foot adm-note">Les données sont enregistrées dans le fichier JSON <code>data/store.json</code> du serveur. ' + (online ? '' : '⚠️ Connexion au serveur perdue, nouvelle tentative…') + '</p>';
     return html;
   }
 

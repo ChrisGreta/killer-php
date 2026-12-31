@@ -2,7 +2,6 @@
 /* KILLER — écran joueur (vanilla JS, sans dépendance) */
 (function () {
   var app = document.getElementById('app');
-  var LS_ID = 'killer.playerId';
 
   var pub = null;          // état public renvoyé par le serveur
   var view = null;         // vue personnelle du joueur identifié
@@ -14,6 +13,8 @@
   var selectedVictim = '';
   var deadlineKnocked = false;
   var busy = false;
+  var qrOpen = false;      // panneau de partage (QR code) ouvert
+  var qrNote = '';         // retour affiché sous les boutons de partage
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -35,6 +36,65 @@
     return (same ? "aujourd'hui" : 'le ' + p2(d.getDate()) + '/' + p2(d.getMonth() + 1)) + ' à ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
   }
   function plural(n, word) { return n > 1 ? word + 's' : word; }
+
+  // Adresse de l'écran joueurs (dossier de la page courante) et QR code associé.
+  function appUrl() {
+    try { return new URL('./', location.href).href; } catch (e) { return ''; }
+  }
+  function shareText() {
+    return "🔪 Jeu KILLER : inscris-toi avec ton prénom avant le coup d'envoi — une cible secrète, une mission à lui faire accomplir pour l'éliminer.";
+  }
+  function shareFull() {
+    var u = appUrl();
+    return u ? shareText() + ' ' + u : shareText();
+  }
+  function paintQr() {
+    var box = document.getElementById('qr-box');
+    if (!box) return;
+    var url = appUrl();
+    if (!url || typeof qrcode === 'undefined') {
+      box.innerHTML = url ? '<p class="hint">QR code indisponible : partage le lien ci-dessous.</p>' : '<p class="hint">Adresse de l\'application non détectée.</p>';
+      return;
+    }
+    try {
+      var qr = qrcode(0, 'M');
+      qr.addData(url);
+      qr.make();
+      box.innerHTML = qr.createSvgTag({ cellSize: 6, margin: 3, scalable: true });
+    } catch (e) {
+      box.innerHTML = '<p class="hint">QR code indisponible : partage le lien ci-dessous.</p>';
+    }
+  }
+  function shareQr() {
+    var url = appUrl();
+    if (typeof navigator !== 'undefined' && navigator.share) {
+      try {
+        var p = navigator.share(url ? { title: 'KILLER', text: shareText(), url: url } : { title: 'KILLER', text: shareText() });
+        if (p && p.then) p.then(function () { qrNote = 'Message partagé ✓'; render(); }).catch(function () {});
+      } catch (e) {}
+      return;
+    }
+    copyShare();
+  }
+  function copyShare() {
+    var full = shareFull();
+    function done(ok) {
+      qrNote = ok ? 'Message copié ✓ — colle-le pour ton joueur.' : 'Copie impossible : sélectionne le texte du message.';
+      render();
+    }
+    if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(full).then(function () { done(true); }).catch(function () { done(false); });
+      return;
+    }
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = full; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      var ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      done(!!ok);
+    } catch (e) { done(false); }
+  }
 
   function api(action, payload) {
     var body = Object.assign({ action: action }, payload || {});
@@ -59,14 +119,11 @@
   var nameDraft = '';
 
   function sync() {
-    var pid = null;
-    try { pid = localStorage.getItem(LS_ID); } catch (e) {}
-    return api('sync', pid ? { playerId: pid } : {}).then(function (data) {
+    return api('sync', {}).then(function (data) {
       var prev = view;
       offset = data.pub.now - Date.now();
       pub = data.pub;
       if (data.gone) {
-        try { localStorage.removeItem(LS_ID); } catch (e) {}
         view = null;
         flash = { kind: 'info', text: 'La partie a été réinitialisée. Inscris-toi à nouveau.' };
       } else if (data.view) {
@@ -89,7 +146,6 @@
     busy = true;
     api('join', { name: rawName }).then(function (data) {
       absorb(data);
-      try { localStorage.setItem(LS_ID, data.playerId); } catch (e) {}
       nameDraft = '';
       flash = { kind: 'good', text: 'Bienvenue ' + data.view.name + ' ! Tu es inscrit(e).' };
     }).catch(function (e) {
@@ -98,28 +154,12 @@
     }).then(function () { busy = false; render(true); });
   }
 
-  function doIdentify(rawName) {
-    if (busy) return;
-    busy = true;
-    api('me', { name: rawName }).then(function (data) {
-      absorb(data);
-      try { localStorage.setItem(LS_ID, data.playerId); } catch (e) {}
-      nameDraft = '';
-      flash = null;
-    }).catch(function (e) {
-      nameDraft = rawName;
-      flash = { kind: 'bad', text: e.message };
-    }).then(function () { busy = false; render(true); });
-  }
-
   function doKill() {
-    var pid = null;
-    try { pid = localStorage.getItem(LS_ID); } catch (e) {}
-    if (!pid || !selectedVictim || busy) return;
+    if (!view || !selectedVictim || busy) return;
     busy = true;
     var wc = document.getElementById('word-check');
     var saidWord = !!(wc && wc.checked);
-    api('kill', { playerId: pid, victimId: selectedVictim, word: saidWord }).then(function (data) {
+    api('kill', { victimId: selectedVictim, word: saidWord }).then(function (data) {
       offset = data.pub.now - Date.now();
       pub = data.pub;
       view = data.view;
@@ -129,7 +169,7 @@
       if (r.outcome === 'assassin') {
         flash = { kind: 'good', text: '🏆 Tu as éliminé ton propre assassin, ' + r.victimName + ' ! +2 points bonus.' + (r.word ? ' +1 point bonus pour le mot dit.' : '') + ' Tu remportes la partie !' };
       } else {
-        flash = { kind: 'good', text: '💀 ' + r.victimName + ' est éliminé(e) ! Tu hérites de sa mission et de sa cible.' + (r.word ? ' +1 point bonus pour le mot dit.' : '') };
+        flash = { kind: 'good', text: '☠️ ' + r.victimName + ' est éliminé(e) ! Tu hérites de sa mission et de sa cible.' + (r.word ? ' +1 point bonus pour le mot dit.' : '') };
       }
     }).catch(function (e) {
       flash = { kind: 'bad', text: e.message };
@@ -157,9 +197,37 @@
   }
 
   // ---------- rendu ----------
+  function qrIcon() {
+    return '<svg class="qr-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'
+      + '<rect x="3" y="3" width="7" height="7" rx="1.2"></rect><rect x="14" y="3" width="7" height="7" rx="1.2"></rect><rect x="3" y="14" width="7" height="7" rx="1.2"></rect>'
+      + '<path d="M14 14h3v3h-3zM19 14h2v2h-2zM19 19h2v2h-2zM14 19h3v2h-3z"></path></svg>';
+  }
   function header() {
     return '<header class="top"><div class="brand"><span class="brand-knife">🔪</span> KILLER</div>'
-      + (online ? '<div class="status"></div>' : '<div class="status off">Hors ligne</div>') + '</header>';
+      + '<div class="top-right">' + (online ? '<div class="status"></div>' : '<div class="status off">Hors ligne</div>')
+      + '<button id="btn-qr" class="qr-btn" type="button" aria-label="Partager le jeu avec un QR code" title="Partager avec un QR code">' + qrIcon() + '<span>Partager</span></button></div></header>';
+  }
+  // Panneau de partage : QR code de l'adresse + message prêt à envoyer à un autre joueur.
+  function qrSheet() {
+    if (!qrOpen) return '';
+    var url = appUrl();
+    var msg = shareFull();
+    var canShare = typeof navigator !== 'undefined' && !!navigator.share;
+    return '<div class="qr-sheet" id="qr-sheet" role="dialog" aria-modal="true" aria-label="Partager le jeu">'
+      + '<div class="qr-panel">'
+      + '<button id="btn-qr-close" class="qr-close" type="button" aria-label="Fermer">✕</button>'
+      + '<div class="label">Partager le jeu</div>'
+      + '<p class="hint">Montre ce QR code à un autre joueur pour qu\'il s\'inscrive, ou envoie-lui le message ci-dessous.</p>'
+      + '<div id="qr-box" class="qr-box"></div>'
+      + '<div class="qr-url" id="qr-url">' + esc(url || 'Adresse de l\'application non détectée') + '</div>'
+      + '<p class="qr-msg" id="qr-msg">' + esc(msg) + '</p>'
+      + '<div class="qr-actions">'
+      + (canShare ? '<button id="btn-qr-share" class="btn primary sm" type="button">📤 Envoyer à un joueur</button>' : '')
+      + '<a id="btn-qr-wa" class="btn ghost sm" href="https://wa.me/?text=' + encodeURIComponent(msg) + '" target="_blank" rel="noopener noreferrer">WhatsApp</a>'
+      + '<button id="btn-qr-copy" class="btn ghost sm" type="button">Copier le message</button>'
+      + '</div>'
+      + '<p class="hint qr-note" id="qr-note" role="status">' + esc(qrNote) + '</p>'
+      + '</div></div>';
   }
   function flashHtml() {
     if (!flash) return '';
@@ -175,6 +243,12 @@
       + (kills.length ? '<div class="my-kills">Tes éliminations : ' + names + '</div>' : '');
   }
 
+  function rosterEmoji(name) {
+    if (!name || !pub || !pub.roster) return '';
+    var r = pub.roster.find(function (p) { return p.name === name; });
+    return r && r.emoji ? r.emoji : '';
+  }
+
   function rosterCard() {
     var list = pub.roster || [];
     if (!list.length) return '';
@@ -183,8 +257,8 @@
     var deadN = list.length - aliveN;
     var chips = list.map(function (p) {
       var me = view && p.id === view.id;
-      if (p.alive) return '<span class="chip' + (me ? ' me' : '') + '">' + esc(p.name) + '</span>';
-      return '<span class="chip out' + (me ? ' me' : '') + '">💀 ' + esc(p.name) + '</span>';
+      if (p.alive) return '<span class="chip' + (me ? ' me' : '') + '">' + esc((p.emoji || '🙂') + ' ' + p.name) + '</span>';
+      return '<span class="chip out' + (me ? ' me' : '') + '">☠️ ' + esc(p.name) + '</span>';
     }).join('');
     var dead = list.filter(function (p) { return !p.alive; });
     var html = '<div class="card roster-card game-roster"><div class="label">Joueurs · ' + aliveN + ' en vie'
@@ -192,7 +266,7 @@
       + '<div class="chips">' + chips + '</div>';
     if (dead.length) {
       html += '<p class="hint roster-dead">Éliminé(e)s : ' + dead.map(function (p) {
-        return esc(p.name) + (p.killedByName ? ' (par ' + esc(p.killedByName) + ')' : '');
+        return '☠️ ' + esc(p.name) + (p.killedByName ? ' (par ' + esc(p.killedByName) + ')' : '');
       }).join(' · ') + '</p>';
     } else {
       html += '<p class="hint">Personne n’est encore éliminé.</p>';
@@ -220,7 +294,7 @@
       + flashHtml();
     if (view) {
       html += '<div class="card you-card"><div class="label">Tu es inscrit(e)</div>'
-        + '<div class="you-name">' + esc(view.name) + '</div>'
+        + '<div class="you-name">' + esc((view.emoji || '🙂') + ' ' + view.name) + '</div>'
         + '<p class="hint">Garde cette page ouverte : ta cible et ta mission apparaîtront dès le coup d\'envoi.</p></div>';
     } else {
       html += '<div class="card join-card"><label class="label" for="name-input">Ton prénom</label>'
@@ -229,7 +303,7 @@
     }
     if (pub.roster.length) {
       html += '<div class="card roster-card"><div class="label">Joueurs inscrits · ' + pub.roster.length + '</div><div class="chips">'
-        + pub.roster.map(function (p) { return '<span class="chip' + (view && p.id === view.id ? ' me' : '') + '">' + esc(p.name) + '</span>'; }).join('')
+        + pub.roster.map(function (p) { return '<span class="chip' + (view && p.id === view.id ? ' me' : '') + '">' + esc((p.emoji || '🙂') + ' ' + p.name) + '</span>'; }).join('')
         + '</div></div>';
     }
     return html;
@@ -238,20 +312,20 @@
   function screenJeu() {
     if (!view) {
       return '<section class="hero-wrap small"><h1 class="hero">KILLER</h1></section>' + flashHtml()
-        + '<div class="card join-card"><div class="label">La partie a commencé</div><h2 class="title">Entre ton prénom</h2>'
-        + '<p class="hint">Retrouve ta cible et ta mission.</p>'
-        + '<input id="name-input" class="input" type="text" maxlength="20" placeholder="Ton prénom" autocomplete="off" autocapitalize="words" enterkeyhint="go" value="' + esc(nameDraft) + '">'
-        + '<button id="btn-identify" class="btn primary">Entrer dans le jeu</button></div>' + rosterCard();
+        + '<div class="card session-card"><div class="lock-ico">🔒</div><div class="label">Session introuvable</div>'
+        + '<h2 class="title">Reprends le même téléphone</h2>'
+        + '<p class="hint">Ce téléphone n\'est pas reconnu comme celui de ton inscription. Pour continuer la partie, rouvre cette page depuis le téléphone et le navigateur utilisés au départ.</p>'
+        + '<p class="hint">Tu as changé de téléphone ou effacé tes données ? Demande à l\'animateur de vérifier ton inscription.</p></div>' + rosterCard();
     }
     if (!view.alive) {
       return flashHtml()
-        + '<div class="card dead-card"><div class="skull">💀</div><h2 class="title">Tu es éliminé(e)</h2>'
+        + '<div class="card dead-card"><div class="skull">☠️</div><h2 class="title">Tu es éliminé(e)</h2>'
         + '<p class="dead-by">Éliminé(e) par <strong>' + esc(view.killedByName || 'un autre joueur') + '</strong>.</p>'
         + '<p class="hint">La partie continue sans toi. Le classement final s\'affichera ici.</p>'
         + myStats() + '</div>' + rosterCard();
     }
     var html = flashHtml()
-      + '<div class="card target-card"><div class="label">Ta cible</div><div class="target-name">' + esc(view.targetName || '—') + '</div>'
+      + '<div class="card target-card"><div class="label">Ta cible</div><div class="target-name">' + esc(view.targetName ? (rosterEmoji(view.targetName) + ' ' + view.targetName) : '—') + '</div>'
       + '<p class="hint">Fais-lui accomplir ta mission pour l\'éliminer.</p></div>'
       + '<div class="card mission-card"><div class="label">Ta mission</div><p class="mission-text">' + esc(view.mission || '') + '</p></div>';
     if (view.word) {
@@ -265,7 +339,7 @@
       html += '<div class="card kill-card"><div class="label">Déclarer une élimination</div>'
         + '<p class="hint">Qui as-tu éliminé(e) ?</p>'
         + '<select id="victim-select" class="input select"><option value="">— choisis un prénom —</option>'
-        + others.map(function (p) { return '<option value="' + p.id + '"' + (selectedVictim === p.id ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('')
+        + others.map(function (p) { return '<option value="' + p.id + '"' + (selectedVictim === p.id ? ' selected' : '') + '>' + esc((p.emoji || '🙂') + ' ' + p.name) + '</option>'; }).join('')
         + '</select>'
         + (view.word ? '<label class="check"><input type="checkbox" id="word-check"> Ma cible a dit le mot « ' + esc(view.word) + ' » (+1 point bonus)</label>' : '')
         + '<button id="btn-confirm-kill" class="btn danger"' + (selectedVictim ? '' : ' disabled') + '>Confirmer l\'élimination</button>'
@@ -296,7 +370,7 @@
       var vics = (r.killList || []).map(function (k) { return esc(k.name) + (k.bonus ? ' <span class="star">★</span>' : '') + (k.word ? ' <span class="wordstar">✦</span>' : ''); }).join(', ');
       html += '<tr class="' + (me ? 'me ' : '') + (r.winner ? 'winner' : '') + '">'
         + '<td class="rank">' + r.rank + '</td>'
-        + '<td class="who"><div class="who-name">' + esc(r.name) + (r.winner ? ' 🏆' : '') + (me ? ' <span class="you-tag">toi</span>' : '') + '</div>'
+        + '<td class="who"><div class="who-name">' + (r.alive ? esc(r.emoji || '🙂') : '☠️') + ' ' + esc(r.name) + (r.winner ? ' 🏆' : '') + (me ? ' <span class="you-tag">toi</span>' : '') + '</div>'
         + (!r.alive && r.killedByName ? '<div class="who-sub">éliminé(e) par ' + esc(r.killedByName) + '</div>' : '')
         + '</td>'
         + '<td class="num pts">' + r.points + '</td>'
@@ -314,7 +388,7 @@
       + '<li>Tu récupères alors sa mission et sa cible.</li>'
       + '<li>Si la mission héritée te concerne toi, tu as éliminé ton propre assassin : +2 points bonus et tu remportes la partie.</li>'
       + (pub && pub.mode === 'mot' ? '<li>Mode action + mot : ta cible doit aussi dire un mot. S\'il le dit, tu gagnes +1 point bonus ; mais seule l\'action permet de l\'éliminer. En héritant d\'une cible, tu hérites aussi de son mot.</li>' : '')
-      + '</ol></details><a class="admin-link" href="admin.html">Espace animateur</a></footer>';
+      + '</ol></details><p class="same-phone">📱 Garde le même téléphone et le même navigateur du début à la fin : ta session de joueur y est enregistrée, c\'est elle qui te permet de continuer la partie.</p><a class="admin-link" href="admin.html">Espace animateur</a></footer>';
   }
 
   function render(force) {
@@ -326,7 +400,7 @@
       pub.phase, pub.playersCount, pub.aliveCount, pub.deadline,
       view ? [view.id, view.alive, view.points, view.targetName, view.mission, view.winner, view.killedByName, view.kills.length] : null,
       flash ? flash.kind + '|' + flash.text : null,
-      killFormOpen, online
+      killFormOpen, online, qrOpen, qrNote
     ]);
     if (!force && sig === lastKey) { updateCountdown(); return; }
     lastKey = sig;
@@ -343,6 +417,7 @@
     else if (pub.phase === 'jeu') html += screenJeu();
     else html += screenFini();
     html += footer();
+    html += qrSheet();
     app.innerHTML = html;
 
     if (keep) {
@@ -350,17 +425,26 @@
       if (el) { el.value = keep.value; el.focus(); try { el.setSelectionRange(keep.start, keep.end); } catch (e) {} }
     }
     bind();
+    paintQr();
     updateCountdown();
   }
 
   function bind() {
+    var btnQr = document.getElementById('btn-qr');
+    if (btnQr) btnQr.addEventListener('click', function () { qrOpen = true; qrNote = ''; render(true); });
+    var btnQrClose = document.getElementById('btn-qr-close');
+    if (btnQrClose) btnQrClose.addEventListener('click', function () { qrOpen = false; qrNote = ''; render(true); });
+    var sheet = document.getElementById('qr-sheet');
+    if (sheet) sheet.addEventListener('click', function (e) { if (e.target === sheet) { qrOpen = false; qrNote = ''; render(true); } });
+    var btnShare = document.getElementById('btn-qr-share');
+    if (btnShare) btnShare.addEventListener('click', function () { shareQr(); });
+    var btnCopy = document.getElementById('btn-qr-copy');
+    if (btnCopy) btnCopy.addEventListener('click', function () { copyShare(); });
     var nameInput = document.getElementById('name-input');
     var btnJoin = document.getElementById('btn-join');
-    var btnIdentify = document.getElementById('btn-identify');
     if (btnJoin) btnJoin.addEventListener('click', function () { doJoin(nameInput ? nameInput.value : ''); });
-    if (btnIdentify) btnIdentify.addEventListener('click', function () { doIdentify(nameInput ? nameInput.value : ''); });
     if (nameInput) nameInput.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter') { e.preventDefault(); if (btnJoin) btnJoin.click(); else if (btnIdentify) btnIdentify.click(); }
+      if (e.key === 'Enter') { e.preventDefault(); if (btnJoin) btnJoin.click(); }
     });
     var open = document.getElementById('btn-open-kill');
     if (open) open.addEventListener('click', function () {
@@ -382,4 +466,5 @@
   setInterval(sync, 2500);
   setInterval(updateCountdown, 250);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) sync(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && qrOpen) { qrOpen = false; qrNote = ''; render(true); } });
 })();

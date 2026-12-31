@@ -114,6 +114,34 @@ function game_player_index($state, $ref)
     return null;
 }
 
+// Emojis smiley distribués au hasard à l'inscription (repère visuel avec le prénom dans les listes).
+function killer_emojis()
+{
+    return array('😀', '😃', '😄', '😁', '😆', '😅', '😂', '🙂', '😉', '😊', '😇', '🥰', '😍', '🤩', '😎', '🥳', '🤠', '🤓', '🧐', '😺');
+}
+
+// Choisit un emoji encore libre parmi les joueurs inscrits, au hasard.
+function game_pick_emoji($state)
+{
+    $all = killer_emojis();
+    $used = array();
+    foreach ($state['players'] as $p) { if (isset($p['emoji'])) $used[$p['emoji']] = true; }
+    $free = array();
+    foreach ($all as $e) { if (!isset($used[$e])) $free[] = $e; }
+    $pool = count($free) > 0 ? array_values($free) : $all;
+    return $pool[random_int(0, count($pool) - 1)];
+}
+
+// Index du joueur dont le jeton de session (cookie) correspond, ou null. Comparaison à temps constant.
+function game_player_index_by_token($state, $token)
+{
+    if (!is_string($token) || !preg_match('/^[a-f0-9]{48}$/', $token)) return null;
+    foreach ($state['players'] as $i => $p) {
+        if (isset($p['sid']) && is_string($p['sid']) && strlen($p['sid']) === 48 && hash_equals($p['sid'], $token)) return $i;
+    }
+    return null;
+}
+
 function game_join(&$state, $rawName, $now)
 {
     game_tick($state, $now);
@@ -130,7 +158,8 @@ function game_join(&$state, $rawName, $now)
     $id = 'p_' . bin2hex(random_bytes(4));
     while (game_player_index($state, $id) !== null) $id = 'p_' . bin2hex(random_bytes(4));
     $p = array(
-        'id' => $id, 'name' => $name, 'joinedAt' => $now, 'alive' => true,
+        'id' => $id, 'name' => $name, 'emoji' => game_pick_emoji($state), 'sid' => bin2hex(random_bytes(24)),
+        'joinedAt' => $now, 'alive' => true,
         'targetId' => null, 'mission' => null, 'word' => null, 'kills' => array(),
         'points' => 0, 'killedById' => null, 'killedAt' => null, 'winner' => false
     );
@@ -309,7 +338,7 @@ function game_view($state, $pi, $now)
     $killedByName = null;
     if (!empty($p['killedById']) && isset($byId[$p['killedById']])) $killedByName = $byId[$p['killedById']]['name'];
     return array(
-        'id' => $p['id'], 'name' => $p['name'], 'alive' => (bool)$p['alive'], 'points' => (int)$p['points'],
+        'id' => $p['id'], 'name' => $p['name'], 'emoji' => isset($p['emoji']) ? $p['emoji'] : '🙂', 'alive' => (bool)$p['alive'], 'points' => (int)$p['points'],
         'winner' => !empty($p['winner']), 'kills' => $kills, 'targetName' => $targetName, 'mission' => $mission, 'word' => $word,
         'killedByName' => $killedByName, 'killedAt' => $p['killedAt']
     );
@@ -334,7 +363,7 @@ function game_leaderboard($state)
             if (!empty($k['word'])) $wordBonus++;
         }
         $rows[] = array(
-            'id' => $p['id'], 'name' => $p['name'], 'alive' => (bool)$p['alive'], 'winner' => !empty($p['winner']),
+            'id' => $p['id'], 'name' => $p['name'], 'emoji' => isset($p['emoji']) ? $p['emoji'] : '🙂', 'alive' => (bool)$p['alive'], 'winner' => !empty($p['winner']),
             'points' => (int)$p['points'], 'kills' => count($p['kills']), 'bonus' => $bonus, 'wordBonus' => $wordBonus,
             'victims' => $victims, 'killList' => $killList,
             'killedByName' => (!empty($p['killedById']) && isset($byId[$p['killedById']])) ? $byId[$p['killedById']]['name'] : null
@@ -365,7 +394,7 @@ function game_pub_state($state, $now)
     foreach ($state['players'] as $p) $byId[$p['id']] = $p;
     foreach ($state['players'] as $p) {
         if ($p['alive']) $aliveCount++;
-        $roster[] = array('id' => $p['id'], 'name' => $p['name'], 'alive' => (bool)$p['alive'], 'winner' => !empty($p['winner']), 'killedByName' => (!empty($p['killedById']) && isset($byId[$p['killedById']])) ? $byId[$p['killedById']]['name'] : null);
+        $roster[] = array('id' => $p['id'], 'name' => $p['name'], 'emoji' => isset($p['emoji']) ? $p['emoji'] : '🙂', 'alive' => (bool)$p['alive'], 'winner' => !empty($p['winner']), 'killedByName' => (!empty($p['killedById']) && isset($byId[$p['killedById']])) ? $byId[$p['killedById']]['name'] : null);
     }
     $out = array(
         'phase' => $state['phase'], 'now' => $now, 'deadline' => $state['deadline'], 'createdAt' => $state['createdAt'],
@@ -388,7 +417,7 @@ function game_admin_state($state, $now)
             $kills[] = array('victimName' => isset($byId[$k['victimId']]) ? $byId[$k['victimId']]['name'] : '?', 'bonus' => !empty($k['bonus']), 'word' => !empty($k['word']), 'at' => $k['at']);
         }
         $players[] = array(
-            'id' => $p['id'], 'name' => $p['name'], 'alive' => (bool)$p['alive'], 'points' => (int)$p['points'],
+            'id' => $p['id'], 'name' => $p['name'], 'emoji' => isset($p['emoji']) ? $p['emoji'] : '🙂', 'alive' => (bool)$p['alive'], 'points' => (int)$p['points'],
             'winner' => !empty($p['winner']), 'targetId' => $p['targetId'],
             'targetName' => ($p['targetId'] !== null && isset($byId[$p['targetId']])) ? $byId[$p['targetId']]['name'] : null,
             'mission' => $p['mission'], 'word' => isset($p['word']) ? $p['word'] : null, 'kills' => $kills,

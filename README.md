@@ -39,14 +39,16 @@ Même jeu, mêmes écrans que la version Node.js, mais en **PHP 8** avec stockag
 
 L'espace animateur permet de lancer la partie, prolonger le compte à rebours, retirer un joueur, déclarer une élimination à la place d'un joueur, annuler la dernière élimination, terminer la partie, éditer la liste des missions et réinitialiser.
 
-Pendant les inscriptions, la carte « Début programmé » fixe l'heure de lancement (par exemple 20:00 ; une heure déjà passée est reportée au lendemain) : le compte à rebours court jusque-là et la partie démarre seule à l'heure dite. Un **QR code d'accès** (généré localement dans le navigateur, fichier `qrcode.js`, sans service externe) et le lien de l'écran joueurs sont affichés pour que les participants s'inscrivent en le scannant.
+Pendant les inscriptions, la carte « Début programmé » fixe l'heure de lancement (par exemple 20:00 ; une heure déjà passée est reportée au lendemain) : le compte à rebours court jusque-là et la partie démarre seule à l'heure dite. Un **QR code d'accès** (généré localement dans le navigateur, fichier `qrcode.js`, sans service externe) et le lien de l'écran joueurs sont affichés pour que les participants s'inscrivent en le scannant. Côté joueur, un bouton **Partager** (icône QR) en haut de l'écran ouvre le même QR code avec un message prêt à envoyer à un autre joueur (partage natif, WhatsApp ou copier-coller).
+
+Chaque joueur reçoit à l'inscription un **emoji smiley** tiré au hasard (distinct des autres joueurs) ; avec son prénom, il sert de repère dans toutes les listes et dans le tableau de l'animateur. Les éliminés s'affichent avec ☠️.
 
 ## 4. Ce que fait l'application
 
 - Inscription par simple prénom pendant un compte à rebours (10 min par défaut, réglable à la réinitialisation) ; à zéro la partie démarre seule dès 3 joueurs inscrits.
 - Chaque joueur voit alors **sa cible** et **sa mission** (ex. « demande à ta cible de sauter à cloche-pied cinq fois de suite »).
 - **Mode action + mot** (option à la création de la partie) : chaque joueur reçoit aussi un **mot à faire dire** à sa cible. Le faire dire rapporte **+1 point bonus**, mais **seule l'action de la mission permet d'éliminer** : le mot ne tue jamais. Le mot s'hérite avec la cible.
-- Mission réussie → il revient sur la page (au besoin en ressaisissant son prénom) et **déclare la personne qu'il a éliminée** ; le serveur vérifie que c'est bien sa cible actuelle.
+- Mission réussie → il revient sur la page depuis **le même téléphone** (sa session y est enregistrée dans un cookie HttpOnly) et **déclare la personne qu'il a éliminée** ; le serveur vérifie que c'est bien sa cible actuelle, et que c'est bien lui grâce au cookie de session.
 - Il **hérite automatiquement de la mission et de la cible** de la victime.
 - S'il élimine **son propre assassin** (la mission héritée le concernait lui) : **+2 points bonus** et il remporte la partie.
 - **Classement final** : points (1 par élimination, +2 bonus assassin, +1 bonus mot), personnes tuées (★ pour le bonus assassin, ✦ pour le mot dit), et qui a éliminé qui.
@@ -80,7 +82,8 @@ killer-php/
 
 ## 7. Bon à savoir
 
-- L'identification se fait par le **prénom seul** : jeu de confiance entre participants, pas système sécurisé. L'animateur peut annuler une élimination déclarée à tort.
-- Un joueur éliminé peut se reconnecter : il voit qui l'a éliminé, puis le classement final.
+- **Session joueur** : à l'inscription, `api.php` pose sur le téléphone un cookie `killer_sid` (HttpOnly, SameSite=Lax, Secure en HTTPS, 12 h) contenant un jeton aléatoire opaque stocké avec le joueur ; toutes les actions du joueur (voir sa cible, déclarer une élimination) exigent ce cookie. Le prénom seul ne suffit plus à entrer dans une partie lancée.
+- Le pied de page de l'écran joueur rappelle qu'il faut **garder le même téléphone et le même navigateur** du début à la fin. Si le cookie est perdu (téléphone changé, données effacées), la page affiche « Session introuvable » et invite à demander à l'animateur. Le jeu reste un jeu de confiance : l'animateur peut annuler une élimination déclarée à tort.
+- Un joueur éliminé reste reconnu sur son téléphone : il voit qui l'a éliminé, puis le classement final.
 - Si la base répond « Connexion MySQL impossible », vérifiez `db.name`, `db.user`, `db.pass` et que l'utilisateur est bien ajouté à la base avec tous les privilèges ; `install.php` affiche le message MySQL exact.
 - La version Node.js (dossier `killer/`) reste disponible pour un poste portable ou un hébergement Node ; cette version PHP reprend exactement les mêmes règles et la même interface.

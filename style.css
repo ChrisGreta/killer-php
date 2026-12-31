@@ -268,3 +268,26 @@ textarea.input{min-height:200px;resize:vertical;line-height:1.55;font-family:inh
 .qr-box{display:flex;justify-content:center;align-items:center;margin:12px 0 8px;min-height:60px}
 .qr-box svg{width:230px;height:230px;background:#fff;border-radius:16px;padding:10px;box-sizing:content-box}
 .qr-url{font-size:14px;font-weight:650;color:#d9ccff;word-break:break-all;line-height:1.35}
+
+/* ---------- partage par QR code (écran joueur) ---------- */
+.top-right{display:flex;align-items:center;gap:10px}
+.qr-btn{display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--text);font-weight:750;font-size:13px;cursor:pointer}
+.qr-btn:active{transform:scale(.97)}
+.qr-btn .qr-ico{display:block;flex:none}
+.qr-sheet{position:fixed;inset:0;z-index:50;display:flex;align-items:flex-end;justify-content:center;background:rgba(5,5,10,.74);padding:14px;padding-bottom:calc(14px + env(safe-area-inset-bottom));overflow:auto}
+.qr-panel{position:relative;width:100%;max-width:420px;margin:auto;text-align:center;background:#17161f;border:1px solid var(--line);border-radius:24px;padding:22px 18px 14px;box-shadow:0 24px 60px -20px rgba(0,0,0,.85)}
+.qr-close{position:absolute;top:10px;right:10px;width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--card2);color:var(--text);font-size:16px;line-height:1;cursor:pointer}
+.qr-panel .qr-box svg{width:200px;height:200px}
+.qr-msg{margin:12px 0 0;padding:11px 12px;border-radius:14px;background:var(--card);border:1px solid var(--line);font-size:14px;line-height:1.4;text-align:left;word-break:break-word}
+.qr-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:14px}
+.qr-actions .btn.sm{margin:0}
+.qr-actions a.btn{text-decoration:none;line-height:1.25}
+.qr-note{min-height:20px;margin-top:8px;color:var(--green);font-weight:650}
+
+/* ---------- session joueur, emojis et rappel du même téléphone ---------- */
+.same-phone{margin:12px auto 0;max-width:420px;font-size:13px;line-height:1.45;color:#d9ccff;background:rgba(124,92,255,.14);border:1px solid rgba(150,120,255,.38);border-radius:14px;padding:10px 12px}
+.session-card{text-align:center}
+.session-card .lock-ico{font-size:40px;line-height:1;margin-bottom:6px}
+.you-name{font-size:28px}
+.target-name{letter-spacing:.01em}
+.chip{white-space:nowrap}
