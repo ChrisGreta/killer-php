@@ -386,9 +386,12 @@
       + '<li>Au coup d\'envoi, découvre ta cible et la mission qu\'elle doit accomplir pour être éliminée.</li>'
       + '<li>Une fois la mission réussie, reviens sur cette page et déclare la personne que tu as éliminée.</li>'
       + '<li>Tu récupères alors sa mission et sa cible.</li>'
-      + '<li>Si la mission héritée te concerne toi, tu as éliminé ton propre assassin : +2 points bonus et tu remportes la partie.</li>'
+      + '<li>Si la mission héritée te concerne toi, tu as éliminé ton propre assassin : +2 points bonus et tu termines la partie. Attends que tous les autres joueurs aient terminé pour découvrir ton classement.</li>'
       + (pub && pub.mode === 'mot' ? '<li>Mode action + mot : ta cible doit aussi dire un mot. S\'il le dit, tu gagnes +1 point bonus ; mais seule l\'action permet de l\'éliminer. En héritant d\'une cible, tu hérites aussi de son mot.</li>' : '')
-      + '</ol></details><p class="same-phone">📱 Garde le même téléphone et le même navigateur du début à la fin : ta session de joueur y est enregistrée, c\'est elle qui te permet de continuer la partie.</p><a class="admin-link" href="admin.html">Espace animateur</a></footer>';
+      + '</ol>'
+      + '<p class="rule-tip">Si tu es assassin(e), ne le révèle pas trop fort : sinon, tu t\'attires automatiquement la suspicion. Trinque avec ta victime et finis-lui un clin d\'œil en lui montrant ta mission.</p>'
+      + '<p class="rule-note">En cas de doute, le maître du jeu (Christophe) pourra arbitrer une situation litigieuse.</p>'
+      + '</details><p class="same-phone">📱 Garde le même téléphone et le même navigateur du début à la fin : ta session de joueur y est enregistrée, c\'est elle qui te permet de continuer la partie.</p><a class="admin-link" href="admin.html">Espace animateur</a></footer>';
   }
 
   function render(force) {

@@ -291,3 +291,5 @@ textarea.input{min-height:200px;resize:vertical;line-height:1.55;font-family:inh
 .you-name{font-size:28px}
 .target-name{letter-spacing:.01em}
 .chip{white-space:nowrap}
+.rules .rule-tip{margin:10px 0 4px;font-size:14px;line-height:1.45;color:var(--text)}
+.rules .rule-note{margin:8px 0 2px;font-size:13px;line-height:1.45;font-style:italic}
