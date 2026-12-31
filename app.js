@@ -11,6 +11,7 @@
   var lastKey = null;
   var killFormOpen = false;
   var killActionDone = false;
+  var killWordSaid = false;
   var accuseSuspect = '';
   var accuseReason = '';
   var selectedVictim = '';
@@ -195,7 +196,7 @@
       } else {
         view = null;
       }
-      if (pub.phase !== 'jeu') killFormOpen = false;
+      if (pub.phase !== 'jeu') { killFormOpen = false; killWordSaid = false; killActionDone = false; }
       online = true;
     }).catch(function (e) {
       online = false;
@@ -229,7 +230,7 @@
     if (acb && !acb.checked) { flash = { kind: 'bad', text: 'Coche « Ma cible a réalisé l\'action » pour confirmer que la mission est accomplie.' }; render(true); return; }
     busy = true;
     var wc = document.getElementById('word-check');
-    var saidWord = !!(wc && wc.checked);
+    var saidWord = !!(wc ? wc.checked : killWordSaid);
     var killPayload = { victimId: vid, word: saidWord };
     if (modeLibre()) killPayload.playerId = localId();
     api('kill', killPayload).then(function (data) {
@@ -239,6 +240,7 @@
       var r = data.result;
       killFormOpen = false;
       killActionDone = false;
+      killWordSaid = false;
       selectedVictim = '';
       flash = { kind: 'good', text: '☠️ ' + r.victimName + ' est éliminé(e) ! Tu récupères sa mission et sa cible.' + (r.word ? ' +1 point bonus pour le mot dit.' : '') + ' La partie continue : éliminer ne fait pas gagner.' };
     }).catch(function (e) {
@@ -501,8 +503,8 @@
         + '<details class="kill-mission"><summary>🤫 Révéler discrètement depuis mon smartphone la mission à faire réaliser</summary>'
         + '<p class="mission-text">' + esc(view.mission || '') + '</p>'
         + '<p class="hint">Garde l\'écran discret : vérifie que ta cible a bien réalisé cette action avant de l\'éliminer.</p></details>'
-        + (view.word ? '<label class="check"><input type="checkbox" id="word-check"> Ma cible a dit le mot « ' + esc(view.word) + ' » (+1 point bonus)</label>' : '')
-        + (view.word ? '<p class="hint">Le mot n\'est qu\'un bonus de +1 point : il ne permet jamais d\'éliminer.</p>' : '')
+        + (view.word ? '<label class="check"><input type="checkbox" id="word-check"' + (killWordSaid ? ' checked' : '') + '> Ma cible a dit le mot « ' + esc(view.word) + ' » (+1 point bonus)</label>' : '')
+        + (view.word ? '<p class="hint">Le mot n\'est qu\'un bonus de +1 point : il ne permet jamais d\'éliminer. Comme au Taboo, tu ne dois pas prononcer le mot toi-même pour le faire répéter : amène ta cible à le dire naturellement dans la conversation.</p>' : '')
         + '<label class="check kill-action-check"><input type="checkbox" id="action-check"' + (killActionDone ? ' checked' : '') + '> Ma cible a réalisé l\'action « ' + esc(view.mission || '') + ' » : elle meurt, et je récupère sa mission.</label>'
         + '<button id="btn-confirm-kill" class="btn danger"' + ((viewTargetId() && killActionDone) ? '' : ' disabled') + '>Éliminer ' + esc(view.targetName || 'ma cible') + '</button>'
         + '<button id="btn-cancel-kill" class="btn ghost">Annuler</button>'
@@ -573,7 +575,7 @@
       + '<li>Une fois la mission réussie, reviens sur cette page et déclare l\'élimination de ta cible. Tu ne peux éliminer que ta cible actuelle : aucun autre joueur ne peut être choisi.</li>'
       + '<li>Tu récupères alors la mission et la cible de ta victime.</li>'
       + '<li>Éliminer ne te fait pas gagner la partie : tu récupères la mission de ta victime et la partie continue. C\'est le maître du jeu qui clôture la partie et fige le classement.</li>'
-      + (pub && pub.mode === 'mot' ? '<li>Mode action + mot : ta cible doit aussi dire un mot. S\'il le dit, tu gagnes +1 point bonus ; le mot n\'est qu\'un bonus, il ne permet jamais d\'éliminer : seule la mission accomplie sur ta cible permet de l\'éliminer. En héritant d\'une cible, tu hérites aussi de son mot.</li>' : '')
+      + (pub && pub.mode === 'mot' ? '<li>Mode action + mot : ta cible doit aussi dire un mot. S\'il le dit, tu gagnes +1 point bonus ; le mot n\'est qu\'un bonus, il ne permet jamais d\'éliminer : seule la mission accomplie sur ta cible permet de l\'éliminer. Comme au Taboo, interdiction de dire le mot toi-même pour le faire répéter : tu dois amener ta cible à le prononcer naturellement dans une conversation. En héritant d\'une cible, tu hérites aussi de son mot.</li>' : '')
       + (pub && pub.victim ? '<li>Mode victime : si tu es éliminé(e), tu peux désigner la personne que tu penses être ton assassin avec le bouton « J\'ai identifié mon assassin », et tu dois expliquer pourquoi (par exemple : il ou elle m\'a demandé de faire ce truc absurde). Le maître du jeu valide ta proposition ; il peut la refuser si la justification est trop vague et te demander de reformuler.</li><li>Mode victime — si tu as juste : tu gagnes +2 points et ton assassin est éliminé. Si tu te trompes de cible : ton arme se retourne contre toi et tu perds la partie.</li>' : '')
       + '</ol>'
       + '<p class="rule-tip">Si tu es assassin(e), ne le révèle pas trop fort : sinon, tu t\'attires automatiquement la suspicion. Trinque avec ta victime et finis-lui un clin d\'œil en lui montrant ta mission.</p>'
@@ -671,10 +673,12 @@
     if (btnAcc) btnAcc.addEventListener('click', function () { doAccuse(); });
     var open = document.getElementById('btn-open-kill');
     if (open) open.addEventListener('click', function () {
-      killFormOpen = true; killActionDone = false; selectedVictim = viewTargetId(); flash = null; render(true);
+      killFormOpen = true; killActionDone = false; killWordSaid = false; selectedVictim = viewTargetId(); flash = null; render(true);
     });
     var cancel = document.getElementById('btn-cancel-kill');
-    if (cancel) cancel.addEventListener('click', function () { killFormOpen = false; killActionDone = false; selectedVictim = ''; render(true); });
+    if (cancel) cancel.addEventListener('click', function () { killFormOpen = false; killActionDone = false; killWordSaid = false; selectedVictim = ''; render(true); });
+    var wordChk = document.getElementById('word-check');
+    if (wordChk) wordChk.addEventListener('change', function () { killWordSaid = !!wordChk.checked; });
     var actionChk = document.getElementById('action-check');
     var confirmBtn = document.getElementById('btn-confirm-kill');
     if (actionChk) actionChk.addEventListener('change', function () { killActionDone = !!actionChk.checked; if (confirmBtn) confirmBtn.disabled = !(killActionDone && viewTargetId()); });
