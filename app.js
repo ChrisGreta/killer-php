@@ -17,6 +17,8 @@
   var qrNote = '';         // retour affiché sous les boutons de partage
   var flips = { target: false, mission: false, word: false }; // cartes à retourner (cible, mission, mot)
   var flipKey = null;      // identité cible/mission/mot : un héritage remet les cartes face cachée
+  var LS_ID = 'killer.playerId'; // mode sans cookie uniquement : identifiant du joueur gardé sur l'appareil
+  var idDraft = '';        // prénom saisi dans « Retrouve ta partie »
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -117,16 +119,31 @@
     if (Object.prototype.hasOwnProperty.call(data, 'view')) view = data.view;
   }
 
+  // ---------- identification ----------
+  // Mode sans cookie : l'identifiant du joueur est gardé sur l'appareil (localStorage).
+  // Mode cookie : rien n'est stocké côté client, le cookie HttpOnly fait foi.
+  function modeLibre() { return !!(pub && pub.session === 'libre'); }
+  function storeLocalId(id) {
+    try { if (id) localStorage.setItem(LS_ID, id); else localStorage.removeItem(LS_ID); } catch (e) {}
+  }
+  function localId() {
+    try { return localStorage.getItem(LS_ID) || ''; } catch (e) { return ''; }
+  }
+
   // ---------- actions ----------
   var nameDraft = '';
 
   function sync() {
-    return api('sync', {}).then(function (data) {
+    var payload = {};
+    var lid = localId();
+    if (lid) payload.playerId = lid;
+    return api('sync', payload).then(function (data) {
       var prev = view;
       offset = data.pub.now - Date.now();
       pub = data.pub;
       if (data.gone) {
         view = null;
+        if (data.pub && data.pub.session === 'libre') storeLocalId('');
         flash = { kind: 'info', text: 'La partie a été réinitialisée. Inscris-toi à nouveau.' };
       } else if (data.view) {
         if (prev && prev.id === data.view.id && prev.alive && !data.view.alive) {
@@ -148,6 +165,7 @@
     busy = true;
     api('join', { name: rawName }).then(function (data) {
       absorb(data);
+      if (data.playerId && data.pub && data.pub.session === 'libre') storeLocalId(data.playerId);
       nameDraft = '';
       flash = { kind: 'good', text: 'Bienvenue ' + data.view.name + ' ! Tu es inscrit(e).' };
     }).catch(function (e) {
@@ -161,7 +179,9 @@
     busy = true;
     var wc = document.getElementById('word-check');
     var saidWord = !!(wc && wc.checked);
-    api('kill', { victimId: selectedVictim, word: saidWord }).then(function (data) {
+    var killPayload = { victimId: selectedVictim, word: saidWord };
+    if (modeLibre()) killPayload.playerId = localId();
+    api('kill', killPayload).then(function (data) {
       offset = data.pub.now - Date.now();
       pub = data.pub;
       view = data.view;
@@ -176,6 +196,32 @@
     }).catch(function (e) {
       flash = { kind: 'bad', text: e.message };
     }).then(function () { busy = false; render(true); });
+  }
+
+  // Mode sans cookie : reprendre sa partie en donnant le prénom de l'inscription.
+  function doIdentify(rawName) {
+    if (busy) return;
+    var name = String(rawName == null ? '' : rawName).trim();
+    if (!name) { flash = { kind: 'bad', text: 'Entre ton prénom pour retrouver ta partie.' }; idDraft = ''; render(true); return; }
+    busy = true;
+    api('me', { name: name }).then(function (data) {
+      absorb(data);
+      if (data.playerId) storeLocalId(data.playerId);
+      idDraft = '';
+      flash = { kind: 'good', text: 'Te revoilà ' + data.view.name + ' !' };
+    }).catch(function (e) {
+      idDraft = rawName;
+      flash = { kind: 'bad', text: e.message };
+    }).then(function () { busy = false; render(true); });
+  }
+
+  function forgetMe() {
+    storeLocalId('');
+    view = null;
+    idDraft = '';
+    flash = null;
+    killFormOpen = false;
+    render(true);
   }
 
   function updateCountdown() {
@@ -292,6 +338,7 @@
       + '<div class="start-at">Début de la partie : ' + esc(fmtStart(pub.deadline)) + '</div>'
       + '<div class="hint" id="count-hint">' + esc(hint) + '</div>'
       + (pub.mode === 'mot' ? '<div class="mode-tag">🎯 Mode action + mot : le mot rapporte un bonus, seule l\'action élimine.</div>' : '')
+      + (pub.session === 'libre' ? '<div class="mode-tag libre-tag">🔓 Partie sans cookie : tu pourras retrouver ta partie en saisissant ton prénom.</div>' : '')
       + '</div>'
       + flashHtml();
     if (view) {
@@ -313,6 +360,14 @@
 
   function screenJeu() {
     if (!view) {
+      if (modeLibre()) {
+        return '<section class="hero-wrap small"><h1 class="hero">KILLER</h1></section>' + flashHtml()
+          + '<div class="card session-card libre-card"><div class="lock-ico">🔓</div><div class="label">Retrouve ta partie</div>'
+          + '<h2 class="title">Entre ton prénom</h2>'
+          + '<p class="hint">Mode sans cookie : saisis le prénom utilisé à l\'inscription pour retrouver ta cible et ta mission.</p>'
+          + '<input id="identify-input" class="input" type="text" maxlength="20" placeholder="Ton prénom" autocomplete="off" autocapitalize="words" enterkeyhint="go" value="' + esc(idDraft) + '">'
+          + '<button id="btn-identify" class="btn primary">Reprendre ma partie</button></div>' + rosterCard();
+      }
       return '<section class="hero-wrap small"><h1 class="hero">KILLER</h1></section>' + flashHtml()
         + '<div class="card session-card"><div class="lock-ico">🔒</div><div class="label">Session introuvable</div>'
         + '<h2 class="title">Reprends le même téléphone</h2>'
@@ -416,7 +471,12 @@
       + '</ol>'
       + '<p class="rule-tip">Si tu es assassin(e), ne le révèle pas trop fort : sinon, tu t\'attires automatiquement la suspicion. Trinque avec ta victime et finis-lui un clin d\'œil en lui montrant ta mission.</p>'
       + '<p class="rule-note">En cas de doute, le maître du jeu (Christophe) pourra arbitrer une situation litigieuse.</p>'
-      + '</details><p class="same-phone">📱 Garde le même téléphone et le même navigateur du début à la fin : ta session de joueur y est enregistrée, c\'est elle qui te permet de continuer la partie.</p><a class="admin-link" href="admin.html">Espace animateur</a></footer>';
+      + '</details>'
+      + (modeLibre()
+        ? '<p class="same-phone libre">🔓 Mode sans cookie : tu peux changer de téléphone, saisis simplement ton prénom pour retrouver ta partie.'
+          + (view ? ' <button id="btn-forget" class="link-btn" type="button">Ce n\'est pas moi ? Changer de joueur</button>' : '') + '</p>'
+        : '<p class="same-phone">📱 Garde le même téléphone et le même navigateur du début à la fin : ta session de joueur y est enregistrée, c\'est elle qui te permet de continuer la partie.</p>')
+      + '<a class="admin-link" href="admin.html">Espace animateur</a></footer>';
   }
 
   function render(force) {
@@ -425,7 +485,7 @@
       return;
     }
     var sig = JSON.stringify([
-      pub.phase, pub.playersCount, pub.aliveCount, pub.deadline,
+      pub.phase, pub.playersCount, pub.aliveCount, pub.deadline, pub.session,
       view ? [view.id, view.alive, view.points, view.targetName, view.mission, view.word || '', view.winner, view.killedByName, view.kills.length] : null,
       flash ? flash.kind + '|' + flash.text : null,
       killFormOpen, online, qrOpen, qrNote
@@ -478,6 +538,14 @@
     if (btnShare) btnShare.addEventListener('click', function () { shareQr(); });
     var btnCopy = document.getElementById('btn-qr-copy');
     if (btnCopy) btnCopy.addEventListener('click', function () { copyShare(); });
+    var identifyInput = document.getElementById('identify-input');
+    var btnIdentify = document.getElementById('btn-identify');
+    if (btnIdentify) btnIdentify.addEventListener('click', function () { doIdentify(identifyInput ? identifyInput.value : ''); });
+    if (identifyInput) identifyInput.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); if (btnIdentify) btnIdentify.click(); }
+    });
+    var btnForget = document.getElementById('btn-forget');
+    if (btnForget) btnForget.addEventListener('click', function () { forgetMe(); });
     var nameInput = document.getElementById('name-input');
     var btnJoin = document.getElementById('btn-join');
     if (btnJoin) btnJoin.addEventListener('click', function () { doJoin(nameInput ? nameInput.value : ''); });

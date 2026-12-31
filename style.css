@@ -307,3 +307,10 @@ textarea.input{min-height:200px;resize:vertical;line-height:1.55;font-family:inh
 @keyframes unveil{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 .secret-hide{margin-top:8px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:center;font-weight:700}
 .target-name{text-align:center}
+
+/* ---------- mode sans cookie ---------- */
+.mode-tag.libre-tag{margin-top:8px;background:rgba(52,211,153,.12);border-color:rgba(52,211,153,.38);color:#c9f7e3}
+.same-phone.libre{color:#c9f7e3;background:rgba(52,211,153,.10);border-color:rgba(52,211,153,.35)}
+.link-btn{display:inline;background:none;border:0;padding:0;margin:0;color:inherit;font:inherit;font-weight:800;text-decoration:underline;cursor:pointer}
+.libre-card .input{margin-top:12px}
+.libre-card .btn{margin-top:10px}

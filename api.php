@@ -122,6 +122,7 @@ function killer_with_state($fn)
         // migration douce des parties créées avant le mode action + mot
         if (!isset($state['settings']) || !is_array($state['settings'])) $state['settings'] = array('registrationMinutes' => 10, 'mode' => 'classique');
         if (!isset($state['settings']['mode'])) $state['settings']['mode'] = 'classique';
+        if (!isset($state['settings']['session'])) $state['settings']['session'] = 'cookie';
         if (!isset($state['words']) || !is_array($state['words']) || count($state['words']) === 0) $state['words'] = killer_default_words();
         try {
             $result = $fn($state);
@@ -167,11 +168,20 @@ switch ($action) {
             game_tick($state, $now);
             $view = null;
             $gone = false;
-            // Le cookie de session seul identifie le joueur (jamais un playerId envoyé par le client).
-            $tok = killer_session_token();
-            if ($tok !== '') {
-                $pi = game_player_index_by_token($state, $tok);
-                if ($pi !== null) $view = game_view($state, $pi, $now); else { $gone = true; killer_clear_session_cookie(); }
+            if (game_session_mode($state) === 'libre') {
+                // Mode sans cookie : le joueur s'identifie par l'identifiant gardé sur son appareil.
+                $ref = isset($msg['playerId']) && is_string($msg['playerId']) ? $msg['playerId'] : '';
+                if ($ref !== '') {
+                    $pi = game_player_index($state, $ref);
+                    if ($pi !== null) $view = game_view($state, $pi, $now); else $gone = true;
+                }
+            } else {
+                // Le cookie de session seul identifie le joueur (jamais un playerId envoyé par le client).
+                $tok = killer_session_token();
+                if ($tok !== '') {
+                    $pi = game_player_index_by_token($state, $tok);
+                    if ($pi !== null) $view = game_view($state, $pi, $now); else { $gone = true; killer_clear_session_cookie(); }
+                }
             }
             return array('ok' => true, 'pub' => game_pub_state($state, $now), 'view' => $view, 'gone' => $gone);
         });
@@ -182,7 +192,7 @@ switch ($action) {
         $out = killer_with_state(function (&$state) use ($msg, $now) {
             $p = game_join($state, isset($msg['name']) ? $msg['name'] : '', $now);
             $pi = game_player_index($state, $p['id']);
-            killer_set_session_cookie($p['sid']);
+            if (game_session_mode($state) === 'cookie') killer_set_session_cookie($p['sid']);
             return array('ok' => true, 'playerId' => $p['id'], 'emoji' => $p['emoji'], 'pub' => game_pub_state($state, $now), 'view' => game_view($state, $pi, $now));
         });
         killer_send(200, $out);
@@ -191,11 +201,21 @@ switch ($action) {
     case 'me':
         $out = killer_with_state(function (&$state) use ($msg, $now) {
             game_tick($state, $now);
-            // La session seule fait foi : plus d'entrée dans la partie par simple saisie d'un prénom.
-            $pi = game_player_index_by_token($state, killer_session_token());
-            if ($pi === null) {
-                if (killer_session_token() !== '') killer_clear_session_cookie();
-                throw new GameError('SESSION', "Session introuvable : utilise le même téléphone que celui de ton inscription.", 401);
+            if (game_session_mode($state) === 'libre') {
+                // Mode sans cookie : on retrouve sa partie avec le prénom de l'inscription (ou l'identifiant gardé).
+                $ref = '';
+                if (isset($msg['name']) && is_string($msg['name']) && trim($msg['name']) !== '') $ref = $msg['name'];
+                elseif (isset($msg['playerId']) && is_string($msg['playerId'])) $ref = $msg['playerId'];
+                if ($ref === '') throw new GameError('NAME_EMPTY', "Entre ton prénom.", 400);
+                $pi = game_player_index($state, $ref);
+                if ($pi === null) throw new GameError('PLAYER_NOT_FOUND', "Aucun joueur inscrit avec ce prénom.", 404);
+            } else {
+                // La session seule fait foi : plus d'entrée dans la partie par simple saisie d'un prénom.
+                $pi = game_player_index_by_token($state, killer_session_token());
+                if ($pi === null) {
+                    if (killer_session_token() !== '') killer_clear_session_cookie();
+                    throw new GameError('SESSION', "Session introuvable : utilise le même téléphone que celui de ton inscription.", 401);
+                }
             }
             return array('ok' => true, 'playerId' => $state['players'][$pi]['id'], 'pub' => game_pub_state($state, $now), 'view' => game_view($state, $pi, $now));
         });
@@ -204,8 +224,13 @@ switch ($action) {
 
     case 'kill':
         $out = killer_with_state(function (&$state) use ($msg, $now) {
-            $pi = game_player_index_by_token($state, killer_session_token());
-            if ($pi === null) throw new GameError('SESSION', "Session introuvable : utilise le même téléphone que celui de ton inscription.", 401);
+            if (game_session_mode($state) === 'libre') {
+                $pi = game_player_index($state, isset($msg['playerId']) ? $msg['playerId'] : null);
+                if ($pi === null) throw new GameError('SESSION', "Joueur introuvable : reprends ta partie avec ton prénom.", 401);
+            } else {
+                $pi = game_player_index_by_token($state, killer_session_token());
+                if ($pi === null) throw new GameError('SESSION', "Session introuvable : utilise le même téléphone que celui de ton inscription.", 401);
+            }
             $args = array(
                 'playerId' => $state['players'][$pi]['id'],
                 'victimId' => isset($msg['victimId']) ? $msg['victimId'] : null,
@@ -255,19 +280,10 @@ switch ($action) {
         killer_send(200, $out);
         break;
 
-    case 'admin_deadline':
-        $out = killer_with_state(function (&$state) use ($msg, $now) {
-            killer_require_admin($msg);
-            $dl = game_set_deadline($state, isset($msg['at']) ? $msg['at'] : null, $now);
-            return array('ok' => true, 'admin' => game_admin_state($state, $now), 'deadline' => $dl);
-        });
-        killer_send(200, $out);
-        break;
-
     case 'admin_reset':
         $out = killer_with_state(function (&$state) use ($msg, $now) {
             killer_require_admin($msg);
-            $state = game_reset($state, $now, array_key_exists('minutes', $msg) ? $msg['minutes'] : null, array_key_exists('mode', $msg) ? $msg['mode'] : null);
+            $state = game_reset($state, $now, array_key_exists('minutes', $msg) ? $msg['minutes'] : null, array_key_exists('mode', $msg) ? $msg['mode'] : null, array_key_exists('session', $msg) ? $msg['session'] : null);
             return array('ok' => true, 'admin' => game_admin_state($state, $now));
         });
         killer_send(200, $out);

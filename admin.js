@@ -124,11 +124,12 @@
     var phaseLabel = { inscription: 'Inscriptions en cours', jeu: 'Partie en cours', fini: 'Partie terminée' }[adm.phase] || adm.phase;
     var alive = adm.players.filter(function (p) { return p.alive; });
     var modeMot = !!(adm.settings && adm.settings.mode === 'mot');
+    var modeLibre = !!(adm.settings && adm.settings.session === 'libre');
     var html = '<header class="top"><div class="brand"><span class="brand-knife">🔪</span> KILLER <span class="adm-tag">animateur</span></div><a class="adm-link" href="./">Écran joueurs</a></header>';
     html += error ? '<div class="flash bad">' + esc(error) + '</div>' : '';
 
     html += '<div class="card adm-status"><div><span class="pill ' + adm.phase + '">' + phaseLabel + '</span></div>'
-      + '<div class="adm-facts"><strong>' + adm.players.length + '</strong> ' + (adm.players.length > 1 ? 'joueurs' : 'joueur') + ' · <strong>' + alive.length + '</strong> en vie · <span class="mode-pill">' + (modeMot ? '🎯 mode action + mot' : 'mode classique') + '</span></div>';
+      + '<div class="adm-facts"><strong>' + adm.players.length + '</strong> ' + (adm.players.length > 1 ? 'joueurs' : 'joueur') + ' · <strong>' + alive.length + '</strong> en vie · <span class="mode-pill">' + (modeMot ? '🎯 mode action + mot' : 'mode classique') + '</span> <span class="mode-pill">' + (modeLibre ? '🔓 sans cookie' : '🍪 session cookie') + '</span></div>';
     if (adm.phase === 'inscription') html += '<div class="countdown small" id="adm-countdown">' + fmtTime(adm.deadline - serverNow()) + '</div>'
       + '<div class="start-at">Début de la partie : ' + esc(fmtDayTime(adm.deadline)) + '</div>';
     html += '</div>';
@@ -255,8 +256,9 @@
     var minutes = Number(String(v).replace(',', '.'));
     if (!isFinite(minutes) || minutes < 1 || minutes > 240) { error = 'Durée invalide : indique un nombre de minutes entre 1 et 240.'; render(true); return; }
     var wantMot = confirm('Mode action + mot ?\n\nOK : chaque joueur reçoit aussi un mot à faire dire (bonus +1 point). Seule l\'action de la mission permet d\'éliminer.\nAnnuler : mode classique (missions seules).');
+    var parCookie = confirm('Session des joueurs ?\n\nOK : session par cookie — le joueur reste sur le même téléphone et le même navigateur pour continuer.\nAnnuler : mode sans cookie — le joueur retrouve sa partie en saisissant son prénom (plus simple, mais moins anti-triche).');
     if (adm.players.length && !confirm('Réinitialiser la partie ? Tous les joueurs, missions, points et l\'historique seront effacés.')) return;
-    run(call('admin_reset', { minutes: minutes, mode: wantMot ? 'mot' : 'classique' }));
+    run(call('admin_reset', { minutes: minutes, mode: wantMot ? 'mot' : 'classique', session: parCookie ? 'cookie' : 'libre' }));
   }
 
   function onClick(ev) {

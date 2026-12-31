@@ -62,13 +62,20 @@ function game_default_state($now, $minutes = null)
         'createdAt' => $now,
         'startedAt' => null,
         'finishedAt' => null,
-        'settings' => array('registrationMinutes' => $m, 'mode' => 'classique'),
+        'settings' => array('registrationMinutes' => $m, 'mode' => 'classique', 'session' => 'cookie'),
         'pool' => killer_default_pool(),
         'words' => killer_default_words(),
         'players' => array(),
         'undo' => array(),
         'history' => array()
     );
+}
+
+// Mode d'identification des joueurs : 'cookie' (session HttpOnly, même téléphone obligatoire)
+// ou 'libre' (sans cookie : le joueur retrouve sa partie en saisissant son prénom).
+function game_session_mode($state)
+{
+    return (isset($state['settings']['session']) && $state['settings']['session'] === 'libre') ? 'libre' : 'cookie';
 }
 
 function game_norm_name($s)
@@ -400,7 +407,8 @@ function game_pub_state($state, $now)
         'phase' => $state['phase'], 'now' => $now, 'deadline' => $state['deadline'], 'createdAt' => $state['createdAt'],
         'startedAt' => $state['startedAt'], 'finishedAt' => $state['finishedAt'],
         'minPlayers' => KILLER_MIN_PLAYERS, 'playersCount' => count($state['players']), 'aliveCount' => $aliveCount,
-        'registrationMinutes' => $state['settings']['registrationMinutes'], 'mode' => (isset($state['settings']['mode']) ? $state['settings']['mode'] : 'classique'), 'roster' => $roster
+        'registrationMinutes' => $state['settings']['registrationMinutes'], 'mode' => (isset($state['settings']['mode']) ? $state['settings']['mode'] : 'classique'),
+        'session' => game_session_mode($state), 'roster' => $roster
     );
     if ($state['phase'] === 'fini') $out['leaderboard'] = game_leaderboard($state);
     return $out;
@@ -543,7 +551,7 @@ function game_end(&$state, $now)
 }
 
 // Nouvelle partie : joueurs et scores effacés, liste des missions conservée.
-function game_reset($state, $now, $minutes = null, $mode = null)
+function game_reset($state, $now, $minutes = null, $mode = null, $session = null)
 {
     if ($minutes === null) $minutes = isset($state['settings']['registrationMinutes']) ? $state['settings']['registrationMinutes'] : 10;
     $fresh = game_default_state($now, $minutes);
@@ -551,5 +559,7 @@ function game_reset($state, $now, $minutes = null, $mode = null)
     if (!empty($state['words'])) $fresh['words'] = array_values($state['words']);
     $keepMode = isset($state['settings']['mode']) ? $state['settings']['mode'] : 'classique';
     $fresh['settings']['mode'] = ($mode === 'mot' || $mode === 'classique') ? $mode : $keepMode;
+    $keepSession = game_session_mode($state);
+    $fresh['settings']['session'] = ($session === 'cookie' || $session === 'libre') ? $session : $keepSession;
     return $fresh;
 }
