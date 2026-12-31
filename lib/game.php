@@ -2,7 +2,7 @@
 // KILLER — logique du jeu (portage PHP de lib/game.js). Base : tableau PHP sérialisé en JSON.
 // Compatible PHP 8.0+ (fonctionne aussi en 7.4).
 
-if (!defined('KILLER_VERSION')) define('KILLER_VERSION', '1.11');
+if (!defined('KILLER_VERSION')) define('KILLER_VERSION', '1.12');
 if (!defined('KILLER_MIN_PLAYERS')) define('KILLER_MIN_PLAYERS', 3);
 if (!defined('KILLER_MAX_UNDO')) define('KILLER_MAX_UNDO', 30);
 
@@ -719,6 +719,30 @@ function game_set_words(&$state, $list)
     }
     $state['words'] = $clean;
     return $clean;
+}
+
+// L'animateur remplace la mission d'un joueur encore vivant pendant la partie.
+// Seule la mission de ce joueur change : cible, mot bonus, points et autres joueurs restent intacts.
+function game_set_mission(&$state, $playerId, $mission, $now)
+{
+    game_tick($state, $now);
+    if ($state['phase'] !== 'jeu') {
+        throw new GameError('NOT_RUNNING', $state['phase'] === 'fini' ? "La partie est terminée." : "La partie n'a pas encore commencé.");
+    }
+    $pi = game_player_index($state, $playerId);
+    if ($pi === null) throw new GameError('PLAYER_NOT_FOUND', "Joueur inconnu.");
+    $name = $state['players'][$pi]['name'];
+    if (empty($state['players'][$pi]['alive'])) throw new GameError('DEAD', $name . " est éliminé(e) : sa mission ne peut plus être modifiée.");
+    if (!is_string($mission) && !is_numeric($mission)) throw new GameError('BAD_MISSION', "Mission invalide.");
+    $t = trim(preg_replace('/\s+/u', ' ', (string)$mission));
+    if ($t === '') throw new GameError('EMPTY_MISSION', "La mission ne peut pas être vide.");
+    $len = function_exists('mb_strlen') ? mb_strlen($t, 'UTF-8') : strlen($t);
+    if ($len > 200) throw new GameError('LONG_MISSION', "La mission doit tenir en 200 caractères maximum.");
+    $before = $state['players'][$pi]['mission'];
+    if ($before === $t) return array('changed' => false, 'name' => $name, 'mission' => $t);
+    $state['players'][$pi]['mission'] = $t;
+    $state['history'][] = array('at' => $now, 'type' => 'mission', 'playerId' => $state['players'][$pi]['id'], 'name' => $name, 'before' => $before, 'after' => $t);
+    return array('changed' => true, 'name' => $name, 'mission' => $t);
 }
 
 // Programme l'heure de début (fin du compte à rebours d'inscription) à une date précise.

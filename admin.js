@@ -16,6 +16,7 @@
   var knocked = false;
   var codeDraft = '';
   var resetOpen = false;   // panneau « Nouvelle partie » (sans boîtes de dialogue)
+  var missionEdit = null;  // mission d'un joueur en cours de modification : { id, text }
   var swReg = null;
 
   function notifStatus() {
@@ -237,6 +238,15 @@
         + '<button class="btn ghost sm" data-act="reset-cancel">Annuler</button></div></div>';
     }
 
+    var mp = missionEdit ? (adm.players || []).find(function (p) { return p.id === missionEdit.id; }) : null;
+    if (missionEdit && mp && adm.phase === 'jeu' && mp.alive) {
+      html += '<div class="card mission-edit-card"><div class="label">Modifier la mission de ' + esc(mp.name) + '</div>'
+        + '<p class="adm-note">Seule la mission de ce joueur change : sa cible, son mot, ses points et les autres joueurs restent tels quels. Il verra la nouvelle mission en rouvrant sa carte.</p>'
+        + '<textarea id="mission-edit" class="input" spellcheck="false" maxlength="200">' + esc(missionEdit.text) + '</textarea>'
+        + '<div class="row"><button class="btn primary sm" data-act="mission-save">Enregistrer la mission</button>'
+        + '<button class="btn ghost sm" data-act="mission-cancel">Annuler</button></div></div>';
+    }
+
     if (adm.phase === 'inscription') {
       html += '<div class="card schedule-card"><div class="label">Début programmé</div>'
         + '<p class="adm-note">Fixe l\'heure de lancement, par exemple 20:00. Les inscriptions restent ouvertes jusque-là ; à l\'heure dite, la partie démarre automatiquement dès ' + adm.minPlayers + ' joueurs inscrits. Une heure déjà passée est reportée au lendemain.</p>'
@@ -258,7 +268,7 @@
           + (p.accuse ? (p.accuse.status === 'waiting' ? '<div class="accuse-badge waiting">🕵️ accusation à valider</div>' : (p.accuse.status === 'open' ? '<div class="accuse-badge open">accusation à venir</div>' : (p.accuse.status === 'correct' ? '<div class="accuse-badge correct">✅ accusation juste (+2)</div>' : (p.accuse.status === 'wrong' ? '<div class="accuse-badge wrong">❌ accusation ratée</div>' : '')))) : '') + '</td>';
         if (adm.phase !== 'inscription') {
           html += '<td>' + (p.alive ? esc(p.targetName ? (admEmoji(p.targetName) + ' ' + p.targetName) : '—') : '—') + '</td>'
-            + '<td class="mission-cell">' + (p.alive ? esc(p.mission || '—') : '—') + '</td>'
+            + '<td class="mission-cell">' + (p.alive ? esc(p.mission || '—') + (adm.phase === 'jeu' ? ' <button class="btn ghost sm mission-edit-btn" data-act="mission-edit" data-id="' + esc(p.id) + '">Modifier</button>' : '') : '—') + '</td>'
             + (modeMot ? '<td class="word-cell">' + (p.alive ? esc(p.word || '—') : '—') + '</td>' : '');
         }
         html += '<td class="client-cell">' + esc(p.client || '—') + '</td>'
@@ -289,7 +299,7 @@
     }
 
     html += '<div class="card"><div class="label">Liste des missions</div>'
-      + '<p class="adm-note">Une mission par ligne. Elles sont distribuées au hasard au lancement (une par joueur). Modifier la liste ne change pas les missions déjà distribuées.</p>'
+      + '<p class="adm-note">Une mission par ligne. Elles sont distribuées au hasard au lancement (une par joueur). Modifier la liste ne change pas les missions déjà distribuées. Pour changer la mission d\'un joueur en cours de partie, utilise le bouton « Modifier » dans le tableau des joueurs.</p>'
       + '<textarea id="pool" class="input" spellcheck="false">' + esc(adm.pool.join('\n')) + '</textarea>'
       + '<button class="btn primary" data-act="savepool">Enregistrer les missions</button></div>';
 
@@ -304,7 +314,7 @@
       + '<div class="qr-url" id="qr-url">' + esc(appUrl() || 'Adresse de l\'application non détectée') + '</div></div>';
 
     html += '<p class="foot adm-note">Les données sont enregistrées dans le fichier JSON <code>data/store.json</code> du serveur. ' + (online ? '' : '⚠️ Connexion au serveur perdue, nouvelle tentative…') + '</p>';
-    html += '<p class="version">Killer version ' + esc(adm.version || '1.11') + '</p>';
+    html += '<p class="version">Killer version ' + esc(adm.version || '1.12') + '</p>';
     return html;
   }
 
@@ -405,6 +415,29 @@
       var motDit = false;
       if (adm.settings && adm.settings.mode === 'mot' && kp.word) motDit = confirm('Bonus mot : ' + kp.targetName + ' a-t-il dit « ' + kp.word + ' » ?\n\nOK = oui (+1 point) · Annuler = non');
       run(call('admin_kill', { killerId: kid, victimId: vid, word: motDit }));
+    } else if (act === 'mission-edit') {
+      var meid = t.getAttribute('data-id');
+      var mep = adm.players.find(function (p) { return p.id === meid; });
+      if (!mep || !mep.alive) return;
+      missionEdit = { id: meid, text: mep.mission || '' };
+      error = '';
+      render(true);
+      var mef = document.getElementById('mission-edit');
+      if (mef && mef.focus) { try { mef.focus(); } catch (e) {} }
+    } else if (act === 'mission-cancel') {
+      missionEdit = null; error = ''; render(true);
+    } else if (act === 'mission-save') {
+      if (!missionEdit) return;
+      var mel = document.getElementById('mission-edit');
+      var mval = mel ? String(mel.value || '').replace(/\s+/g, ' ').trim() : '';
+      var mwho = adm.players.find(function (p) { return p.id === missionEdit.id; });
+      if (!mval) { error = 'La mission ne peut pas être vide.'; render(true); return; }
+      if (mval.length > 200) { error = 'La mission doit tenir en 200 caractères maximum.'; render(true); return; }
+      if (mwho && mval === (mwho.mission || '')) { missionEdit = null; error = ''; render(true); return; }
+      var mpid = missionEdit.id;
+      missionEdit = null;
+      error = '';
+      run(call('admin_mission', { playerId: mpid, mission: mval }));
     } else if (act === 'notify') {
       askNotify();
     } else if (act === 'adminaccuse') {
@@ -430,7 +463,7 @@
     if (!adm) return 'login|' + error;
     var copy = {};
     Object.keys(adm).forEach(function (k) { if (k !== 'now') copy[k] = adm[k]; });
-    return JSON.stringify(copy) + '|' + error + '|' + online + '|' + resetOpen;
+    return JSON.stringify(copy) + '|' + error + '|' + online + '|' + resetOpen + '|' + (missionEdit ? missionEdit.id : '');
   }
 
   function render(force) {
@@ -454,7 +487,7 @@
   }
 
   app.addEventListener('click', onClick);
-  app.addEventListener('input', function (ev) { var tid = ev.target && ev.target.id; if (tid === 'pool') poolDirty = true; if (tid === 'words') wordsDirty = true; });
+  app.addEventListener('input', function (ev) { var tid = ev.target && ev.target.id; if (tid === 'pool') poolDirty = true; if (tid === 'words') wordsDirty = true; if (tid === 'mission-edit' && missionEdit) missionEdit.text = ev.target.value; });
   app.addEventListener('keydown', function (ev) {
     if (ev.target && ev.target.id === 'code-input' && ev.key === 'Enter') { ev.preventDefault(); doLogin(); }
   });

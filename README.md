@@ -1,6 +1,6 @@
 # 🔪 KILLER — version PHP 8 + base de données (hébergement o2switch)
 
-Version actuelle : **1.11** (affichée dans le pied de page joueur et animateur).
+Version actuelle : **1.12** (affichée dans le pied de page joueur et animateur).
 
 Même jeu, mêmes écrans que la version Node.js, mais en **PHP 8** avec stockage en **base MySQL / MariaDB** (PDO). Aucune dépendance, aucun terminal nécessaire : tout se fait depuis cPanel, phpMyAdmin ou le Gestionnaire de fichiers.
 
@@ -40,6 +40,8 @@ Même jeu, mêmes écrans que la version Node.js, mais en **PHP 8** avec stockag
 - **Code d'accès : `836707`** (dans `config.php`). Modifiez `'adminCode'` pour choisir le vôtre.
 
 L'espace animateur permet de lancer la partie, prolonger le compte à rebours, retirer un joueur, déclarer une élimination à la place d'un joueur, annuler la dernière élimination, terminer la partie, éditer la liste des missions et réinitialiser.
+
+Pendant la partie, chaque joueur vivant a un bouton **Modifier** sur sa mission dans le tableau des joueurs. La nouvelle mission (200 caractères maximum) s'applique immédiatement à ce seul joueur : sa cible, son mot bonus, ses points et les autres joueurs ne changent pas. La modification est inscrite dans l'historique.
 
 Pendant les inscriptions, la carte « Début programmé » fixe l'heure de lancement (par exemple 20:00 ; une heure déjà passée est reportée au lendemain) : le compte à rebours court jusque-là et la partie démarre seule à l'heure dite. Un **QR code d'accès** (généré localement dans le navigateur, fichier `qrcode.js`, sans service externe) et le lien de l'écran joueurs sont affichés pour que les participants s'inscrivent en le scannant. Côté joueur, un bouton **Partager** (icône QR) en haut de l'écran ouvre le même QR code avec un message prêt à envoyer à un autre joueur (partage natif, WhatsApp ou copier-coller).
 
